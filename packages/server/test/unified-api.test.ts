@@ -51,7 +51,7 @@ const CLI_OPTIONS = { key: "demo.ping", summary: { en: "Ping.", zh: "探测。" 
 describe("the unified api layer", () => {
   it("lists an endpoint with both binds as declared", () => {
     const { api } = boot([
-      contributed("demo.ping", { id: "demo.ping", cli: CLI_OPTIONS, http: HTTP_OPTIONS }),
+      contributed("demo", { apiId: "ping", cli: CLI_OPTIONS, http: HTTP_OPTIONS }),
     ]);
     const list = api.list();
     expect(list).toHaveLength(1);
@@ -60,17 +60,17 @@ describe("the unified api layer", () => {
   });
 
   it("binds a bare true at the default shape and false not at all", () => {
-    const { api } = boot([contributed("demo.echo", { id: "demo.echo", cli: true, http: false })]);
+    const { api } = boot([contributed("demo", { apiId: "echo", cli: true, http: false })]);
     const e: UnifiedApiEndpoint = api.list()[0]!;
     expect(e.http).toBeUndefined();
-    expect(e.cli).toMatchObject({ key: "demo.echo" });
+    expect(e.cli).toMatchObject({ key: "demo/echo" });
     expect(e.run).toBeTypeOf("function");
     expect(e.handle).toBeUndefined();
   });
 
   it("serves invoke by path and run by command key", async () => {
     const { api } = boot([
-      contributed("demo.both", { id: "demo.both", cli: CLI_OPTIONS, http: HTTP_OPTIONS }),
+      contributed("demo", { apiId: "ping", cli: CLI_OPTIONS, http: HTTP_OPTIONS }),
     ]);
     expect(await api.invoke("/api/apis/demo/ping", "x")).toEqual({ served: "x" });
     expect(await api.invoke("/api/apis/none", "x")).toBeNull();
@@ -84,46 +84,48 @@ describe("the unified api layer", () => {
 
   it("names and skips a declaration that cannot bind, and reads the rest on", () => {
     const { api } = boot([
-      contributed("bad.path", {
+      contributed("demo", {
         id: "bad.path",
         cli: false,
         http: { path: "/outside/ping", summary: { en: "p", zh: "p" } },
       }),
-      contributed("bad.key", {
+      contributed("demo", {
         id: "bad.key",
         cli: { key: "Bad Key", summary: { en: "k", zh: "k" } },
         http: false,
       }),
-      contributed("bad.method", {
+      contributed("demo", {
         id: "bad.method",
         cli: false,
         http: { path: "/api/apis/bad", method: "BREW", summary: { en: "m", zh: "m" } },
       }),
-      contributed("bad.face", { id: "bad.face", cli: "yes", http: 1 }),
-      contributed("ok.one", { id: "ok.one", cli: true, http: true }),
+      contributed("demo", { apiId: "bad.face", cli: "yes", http: 1 }),
+      contributed("demo", { apiId: "ok.one", cli: true, http: true }),
     ]);
     const names = api.list().map((e) => e.name);
-    expect(names).toEqual(["ok.one"]);
+    expect(names).toEqual(["demo/ok.one"]);
   });
 
-  it("skips a second bind of the same path or command key", () => {
+  it("skips a second bind of the same path, command key, or full key", () => {
     const { api } = boot([
-      contributed("first", { id: "first", cli: CLI_OPTIONS, http: HTTP_OPTIONS }),
-      contributed("second", { id: "second", cli: CLI_OPTIONS, http: HTTP_OPTIONS }),
+      contributed("demo", { apiId: "first", cli: CLI_OPTIONS, http: HTTP_OPTIONS }),
+      contributed("other", { apiId: "second", cli: CLI_OPTIONS, http: HTTP_OPTIONS }),
+      // The same full key `<package, apiId>` contributed twice: the later one skipped.
+      contributed("demo", { apiId: "first", cli: false, http: true }),
     ]);
-    expect(api.list().map((e) => e.name)).toEqual(["first"]);
+    expect(api.list().map((e) => e.name)).toEqual(["demo/first"]);
   });
 
   it("requires the code half a bound face calls", () => {
     const { api } = boot([
       contributed(
         "no.handle",
-        { id: "no.handle", cli: false, http: HTTP_OPTIONS },
+        { apiId: "no.handle", cli: false, http: HTTP_OPTIONS },
         { handle: undefined },
       ),
-      contributed("no.run", { id: "no.run", cli: CLI_OPTIONS, http: false }, { run: undefined }),
-      contributed("good", { id: "good", cli: true, http: true }),
+      contributed("demo", { apiId: "no.run", cli: CLI_OPTIONS, http: false }, { run: undefined }),
+      contributed("demo", { apiId: "good", cli: true, http: true }),
     ]);
-    expect(api.list().map((e) => e.name)).toEqual(["good"]);
+    expect(api.list().map((e) => e.name)).toEqual(["demo/good"]);
   });
 });

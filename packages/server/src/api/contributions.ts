@@ -27,6 +27,8 @@ import type {
 import { cliCommandKeyFault } from "@prismshadow/penguin-core/cli";
 import type { CliCommandSummary } from "@prismshadow/penguin-core/cli";
 import type { AppEnv } from "../auth/middleware.js";
+import { bearerToken } from "../auth/middleware.js";
+import { AgentAuthService } from "../auth/agent-auth-service.js";
 import { HttpError } from "../http/errors.js";
 import { badRequest, readJson, requireString } from "../http/validate.js";
 import type {
@@ -65,9 +67,8 @@ function summaryFault(summary: unknown, where: string): string | null {
   return null;
 }
 
-/** A data half as the slot delivered it, before the binds are resolved. */
+/** One endpoint as a collected contribution carries it: the data half plus the contributor. */
 interface Collected {
-  readonly id: string;
   readonly from: string;
   readonly data: ApiEndpointData;
   readonly code: ApiEndpointCode;
@@ -75,7 +76,10 @@ interface Collected {
 
 /** One endpoint with its binds resolved: the faces it is bound out on, and how. */
 export interface UnifiedApiEndpoint {
-  /** The endpoint's name. */
+  /**
+   * The endpoint's full key: `<package>/<apiId>` — the contributor's package plus the id its
+   * data half declares. Unique; the listing shows it and invoke/run address by it.
+   */
   readonly name: string;
   /** The module that contributed it. */
   readonly from: string;
@@ -106,16 +110,29 @@ export interface UnifiedApiSlots {
   endpoints: Slot<ApiEndpointData, ApiEndpointCode>;
 }
 
-/** Resolves a data half's two binds; returns the faults the boot should name. */
+/** The endpoint's full key, `<package>/<apiId>`, built from the contributor and the id. */
+function endpointName(from: string, apiId: string): string {
+  return `${from}/${apiId}`;
+}
+
+/** Resolves a data half's binds; returns the faults the boot should name. */
 function resolveBinds(c: Collected): { endpoint: UnifiedApiEndpoint } | { fault: string } {
   const faults: string[] = [];
+  if (typeof c.data.apiId !== "string" || c.data.apiId.length === 0 || c.data.apiId.length > 128) {
+    return { fault: `'${c.from}' declares apiId as ${JSON.stringify(c.data.apiId)} — a non-empty string` };
+  }
+  const name = endpointName(c.from, c.data.apiId);
   let http: UnifiedApiEndpoint["http"];
   let cli: UnifiedApiEndpoint["cli"];
 
   if (typeof c.data.http === "boolean") {
-    // `true` binds the face at its default shape: the endpoint's name under the namespace.
+    // `true` binds the face at its default shape: `<package>/<apiId>` under the namespace.
     if (c.data.http)
-      http = { method: "POST", path: `${NAMESPACE}${c.id}`, summary: { en: c.id, zh: c.id } };
+      http = {
+        method: "POST",
+        path: `${NAMESPACE}${name}`,
+        summary: { en: name, zh: name },
+      };
   } else if (c.data.http !== null && typeof c.data.http === "object") {
     const bind = c.data.http;
     let why = httpPathFault(bind.path);
@@ -134,13 +151,13 @@ function resolveBinds(c: Collected): { endpoint: UnifiedApiEndpoint } | { fault:
     };
   } else {
     faults.push(
-      `'${c.id}' declares http as ${String(c.data.http)} — true, false, or an HttpBindOptions object`,
+      `'${name}' declares http as ${String(c.data.http)} — true, false, or an HttpBindOptions object`,
     );
   }
 
   if (typeof c.data.cli === "boolean") {
     // `true` binds the face at its default shape: a command keyed by the endpoint's name.
-    if (c.data.cli) cli = { key: c.id, summary: { en: c.id, zh: c.id } };
+    if (c.data.cli) cli = { key: name, summary: { en: name, zh: name } };
   } else if (c.data.cli !== null && typeof c.data.cli === "object") {
     const bind = c.data.cli;
     let why = cliCommandKeyFault(bind.key);
@@ -150,23 +167,23 @@ function resolveBinds(c: Collected): { endpoint: UnifiedApiEndpoint } | { fault:
     cli = { key: bind.key, summary: bind.summary as CliCommandSummary };
   } else {
     faults.push(
-      `'${c.id}' declares cli as ${String(c.data.cli)} — true, false, or a CliBindOptions object`,
+      `'${name}' declares cli as ${String(c.data.cli)} — true, false, or a CliBindOptions object`,
     );
   }
 
   if (http === undefined && cli === undefined) {
-    faults.push(`'${c.id}' binds neither face — an endpoint binds at least one`);
+    faults.push(`'${name}' binds neither face — an endpoint binds at least one`);
   }
   if (http !== undefined && typeof c.code?.handle !== "function") {
-    faults.push(`'${c.id}' binds http but its code half carries no handle()`);
+    faults.push(`'${name}' binds http but its code half carries no handle()`);
   }
   if (cli !== undefined && typeof c.code?.run !== "function") {
-    faults.push(`'${c.id}' binds cli but its code half carries no run()`);
+    faults.push(`'${name}' binds cli but its code half carries no run()`);
   }
   if (faults.length > 0) return { fault: faults.join("; ") };
   return {
     endpoint: {
-      name: c.id,
+      name: name,
       from: c.from,
       ...(http !== undefined ? { http, handle: c.code.handle } : {}),
       ...(cli !== undefined ? { cli, run: c.code.run } : {}),
@@ -186,27 +203,61 @@ function endpointInfo(e: UnifiedApiEndpoint): UnifiedApiEndpointsResponse["endpo
 }
 
 /**
- * The routes the layer serves, over the resolved endpoints. Listing is open to any
- * signed-in user of the group; invoking and running are admin-only — the code called is
- * the contributor's, the same standing as a plugin command run.
+ * The routes the layer serves, over the resolved endpoints. The layer's one gate accepts a
+ * signed-in user or an Agent auth session presented as a Bearer; an Agent caller passes only
+ * when the permission set derived from its Agent's CURRENT generation carries the route's
+ * permission, a user caller keeps the user standing — listing open to any signed-in user,
+ * invoking and running admin-only.
  */
-export function unifiedApiRoutes(api: UnifiedApi): Hono<AppEnv> {
+export function unifiedApiRoutes(
+  api: UnifiedApi,
+  agentAuth: AgentAuthService,
+): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  app.get("/", (c) =>
-    c.json({
+  // The layer's one auth gate: a Bearer that is either an Agent auth session (permissions
+  // re-derived from the Agent's CURRENT generation) or an already-authenticated caller.
+  // Every route below reaches the layer only through it.
+  app.use("*", async (c, next) => {
+    const bearer = bearerToken(c.req.header("authorization"));
+    if (bearer !== null) {
+      const ctx = agentAuth.authenticate(bearer, new Date());
+      if (ctx !== null) {
+        c.set("agentAuth", ctx);
+        await next();
+        return;
+      }
+    }
+    await next();
+  });
+
+  /** The caller's permission check: an Agent context needs the permission; a signed-in user passes. */
+  const requirePermission = (
+    c: { var: AppEnv["Variables"] },
+    permission: "unified-api:list" | "unified-api:invoke" | "unified-api:run",
+  ): void => {
+    const agent = c.var.agentAuth;
+    if (agent !== undefined) {
+      if (agent.permissions.includes(permission)) return;
+      throw new HttpError(403, "permission_required", `This endpoint needs '${permission}'.`);
+    }
+    // A signed-in user keeps the layer's standing standing: list open to any signed-in user,
+    // invoke and run admin-only.
+    if (permission === "unified-api:list") return;
+    if (!c.var.user || !(c.var.user as { isAdmin: boolean }).isAdmin) {
+      throw new HttpError(403, "admin_required", "Only an admin can invoke or run.");
+    }
+  };
+
+  app.get("/", (c) => {
+    requirePermission(c, "unified-api:list");
+    return c.json({
       endpoints: api.list().map(endpointInfo),
-    } satisfies UnifiedApiEndpointsResponse),
-  );
+    } satisfies UnifiedApiEndpointsResponse);
+  });
 
   app.post("/invoke", async (c) => {
-    if (!c.var.user.isAdmin) {
-      throw new HttpError(
-        403,
-        "admin_required",
-        "Only an admin can invoke a contributed endpoint.",
-      );
-    }
+    requirePermission(c, "unified-api:invoke");
     const body = await readJson(c);
     const endpoint = requireString(body, "endpoint", { minLen: 1, maxLen: 256 });
     const input = (body as { input?: unknown }).input;
@@ -218,9 +269,7 @@ export function unifiedApiRoutes(api: UnifiedApi): Hono<AppEnv> {
   });
 
   app.post("/run", async (c) => {
-    if (!c.var.user.isAdmin) {
-      throw new HttpError(403, "admin_required", "Only an admin can run a contributed command.");
-    }
+    requirePermission(c, "unified-api:run");
     const body = await readJson(c);
     const endpoint = requireString(body, "endpoint", { minLen: 1, maxLen: 256 });
     const args = (body as { args?: unknown }).args;
@@ -256,13 +305,13 @@ export function unifiedApiRoutes(api: UnifiedApi): Hono<AppEnv> {
 })
 export class UnifiedApiModule {
   @Provide() unifiedApi!: UnifiedApi;
+  @Use() private readonly agentAuth!: AgentAuthService;
   @Bind("UnifiedApiRoutes.routes") routes!: Hono<AppEnv>;
 
   setup({ contributions }: ClassCtx) {
     // The kernel checked each entry against the slot's data type at boot; the binds are
     // resolved here, where a fault is named and skipped.
     const collected: Collected[] = (contributions.endpoints ?? []).map((c: Contributed) => ({
-      id: c.id,
       from: c.from,
       data: c.data as unknown as ApiEndpointData,
       code: (c.code ?? {}) as ApiEndpointCode,
@@ -311,6 +360,6 @@ export class UnifiedApiModule {
         return e === undefined ? null : ((await e.run!(args)) as ApiRunResult);
       },
     };
-    this.routes = unifiedApiRoutes(this.unifiedApi);
+    this.routes = unifiedApiRoutes(this.unifiedApi, this.agentAuth);
   }
 }

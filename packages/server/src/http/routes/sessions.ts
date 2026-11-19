@@ -174,6 +174,7 @@ import type { UserDraftsStore } from "../../mechanisms/account-data.js";
 import type { LiveStreams } from "../../auth/live-streams.js";
 import type { Auth } from "../../mechanisms/identity.js";
 import type { AgentApi } from "../../mechanisms/agent-api.js";
+import { AgentAuthService } from "../../auth/agent-auth-service.js";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import type { OrgService } from "../../runtime/organization/service.js";
 
@@ -1898,6 +1899,7 @@ export class SessionApiRoutes {
   @Use() private readonly auth!: Auth;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly agentAuth!: AgentAuthService;
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -2007,6 +2009,7 @@ export class SessionApiRoutes {
       traceIndex: this.traceIndex,
       workbenches: this.workbenches,
       drafts: this.drafts,
+      agentAuth: this.agentAuth,
     });
     this.agentDeletionsRoutes = agentDeletionsRoutes({ access, agentService: this.agents });
     this.agentConfigRoutes = agentConfigRoutes({

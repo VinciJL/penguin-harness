@@ -94,6 +94,12 @@ export type AppEnv = {
     user: UserRow;
     /** How the current session was established — see {@link SessionVia}. */
     sessionVia: SessionVia;
+    /**
+     * The Agent auth context, set by a route group's own gate when the Bearer presented is
+     * an Agent auth session; undefined for a user caller. The group that set it owns its
+     * permission checks.
+     */
+    agentAuth?: import("./agent-auth-service.js").AgentAuthContext;
   };
 };
 

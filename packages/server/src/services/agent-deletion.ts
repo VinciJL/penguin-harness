@@ -19,6 +19,7 @@ import { HttpError } from "../http/errors.js";
 import { settleWithin } from "../http/settle.js";
 import type { UserDraftsStore } from "../mechanisms/account-data.js";
 import type { AgentApi } from "../mechanisms/agent-api.js";
+import type { AgentAuthService } from "../auth/agent-auth-service.js";
 import type { AgentConfig, AgentLifecycle } from "../mechanisms/agents.js";
 import type { ErrorLog } from "../mechanisms/observability.js";
 import type { Schedules, SessionIndex } from "../mechanisms/sessions.js";
@@ -42,6 +43,8 @@ export interface AgentDeletionDeps {
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
   errorsRepo: Pick<ErrorLog, "deleteByAgent">;
   agentApi: Pick<AgentApi, "deleteByAgent">;
+  /** The Agent's auth sessions and its permission generation row go with the Agent. */
+  agentAuth: Pick<AgentAuthService, "revokeAll">;
 }
 
 /** How long aborted runs get to write their Traces before the folder is moved anyway, ms. */
@@ -148,6 +151,9 @@ async function removeOne(
   // The Agent's API exposure goes with it: a later Agent created under the same id starts
   // off, and no key minted for this one opens it.
   deps.agentApi.deleteByAgent(projectId, agentId);
+  // The Agent's auth sessions die with it: a later Agent under the same id starts without a
+  // session and no generation row, so nothing of this one authenticates or derives.
+  deps.agentAuth.revokeAll(projectId, agentId);
   return deletion;
 }
 

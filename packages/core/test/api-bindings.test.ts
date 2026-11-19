@@ -32,14 +32,14 @@ const code: ApiEndpointCode = {
 
 describe("the bind declaration contract", () => {
   it("accepts booleans and option objects on each face", () => {
-    expect(asData({ id: "a", cli: true, http: true }).cli).toBe(true);
-    expect(asData({ id: "b", cli: false, http: false }).http).toBe(false);
-    expect(asData({ id: "c", cli: cliOptions, http: httpOptions }).cli).toEqual(cliOptions);
-    const faceD = asData({ id: "d", cli: true, http: httpOptions }).http as HttpBindOptions;
+    expect(asData({ apiId: "a", cli: true, http: true }).cli).toBe(true);
+    expect(asData({ apiId: "b", cli: false, http: false }).http).toBe(false);
+    expect(asData({ apiId: "c", cli: cliOptions, http: httpOptions }).cli).toEqual(cliOptions);
+    const faceD = asData({ apiId: "d", cli: true, http: httpOptions }).http as HttpBindOptions;
     expect(faceD.method).toBe("GET");
     // The method is optional on the http bind.
     const httpFace = asData({
-      id: "e",
+      apiId: "e",
       cli: false,
       http: { path: "/api/apis/x", summary: { en: "e", zh: "e" } },
     }).http as HttpBindOptions;

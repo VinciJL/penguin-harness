@@ -56,8 +56,13 @@ export interface HttpBindOptions {
 
 /** The data half of one endpoint: the slot's data type (`UnifiedApiModule.endpoints`). */
 export interface ApiEndpointData {
-  /** The endpoint's name; the listing shows it, and invoke/run address it by it. */
-  id: string;
+  /**
+   * The endpoint's id, unique within the contributing package. The endpoint's full key is the
+   * pair `<package, apiId>` — package is the contributor the manifest names — and no two
+   * endpoints may carry the same pair. The listing shows the full key, and invoke/run and the
+   * default binds address the endpoint by it (`<package>/<apiId>`).
+   */
+  apiId: string;
   /** Whether the endpoint binds out as a cli command, and at what shape. */
   cli: boolean | CliBindOptions;
   /** Whether the endpoint binds out as an http endpoint, and at what shape. */

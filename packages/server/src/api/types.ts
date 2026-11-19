@@ -1536,6 +1536,17 @@ export interface AgentCreateRequest {
 
 export interface AgentCreateResponse {
   agent: AgentSummary;
+  /**
+   * The Agent's auth session, issued at creation. `token` is the raw session token — it
+   * appears once, here; the stored row keeps only its hash. The session runs under the
+   * Agent's CURRENT permission generation (see the Agent auth mechanism).
+   */
+  authSession: {
+    token: string;
+    expiresAt: string;
+    generation: number;
+    role: string;
+  };
 }
 
 /**
@@ -8606,7 +8617,10 @@ export type UnifiedApiFaceInfo =
 
 /** One endpoint of the unified API layer, as the listing shows it. */
 export interface UnifiedApiEndpointInfo {
-  /** The endpoint's name — invoke and run address it by it. */
+  /**
+   * The endpoint's full key, `<package>/<apiId>` — the contributor's package plus the id its
+   * data half declares. Unique; invoke and run address the endpoint by it.
+   */
   name: string;
   /** The http bind: `false` when unbound, else the method and path the endpoint answers. */
   http: false | { method: string; path: string; summary: { en: string; zh: string } };

@@ -69,6 +69,8 @@ import { UpdateJobService } from "./services/update-job.js";
 import { HarnessHistoryStore } from "./services/harness-history.js";
 import { UsersRepo } from "./db/repos/users.js";
 import { AuthSessionsRepo } from "./db/repos/auth-sessions.js";
+import { AgentAuthSessionsRepo } from "./db/repos/agent-auth-sessions.js";
+import { AgentAuthService, AgentAuthPermissionProvider } from "./auth/agent-auth-service.js";
 import { ServerSettingsRepo } from "./db/repos/server-settings.js";
 import { UiPrefsRepo } from "./db/repos/ui-prefs.js";
 import { UserDraftsRepo } from "./db/repos/user-drafts.js";
@@ -315,6 +317,9 @@ export class RuntimeModule {}
   children: [
     UsersRepo,
     AuthSessionsRepo,
+    AgentAuthSessionsRepo,
+    AgentAuthService,
+    AgentAuthPermissionProvider,
     ScryptHasher,
     LiveStreamRegistry,
     AuthService,

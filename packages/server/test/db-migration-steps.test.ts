@@ -591,7 +591,7 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
   it("adds both tables while a pushed platform boots, and they go with their user", () => {
     const db = openPreUserDrafts();
     try {
-      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-10-26-user-drafts"]);
+      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-10-26-user-drafts", "2026-11-19-agent-auth-sessions"]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
         "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('ann', 'hash', 0, 'now')",

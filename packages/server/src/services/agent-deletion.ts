@@ -19,7 +19,7 @@ import { HttpError } from "../http/errors.js";
 import { settleWithin } from "../http/settle.js";
 import type { UserDraftsStore } from "../mechanisms/account-data.js";
 import type { AgentApi } from "../mechanisms/agent-api.js";
-import type { AgentAuthService } from "../auth/agent-auth-service.js";
+import type { AgentAuth } from "../mechanisms/agent-auth.js";
 import type { AgentConfig, AgentLifecycle } from "../mechanisms/agents.js";
 import type { ErrorLog } from "../mechanisms/observability.js";
 import type { Schedules, SessionIndex } from "../mechanisms/sessions.js";
@@ -44,7 +44,7 @@ export interface AgentDeletionDeps {
   errorsRepo: Pick<ErrorLog, "deleteByAgent">;
   agentApi: Pick<AgentApi, "deleteByAgent">;
   /** The Agent's auth sessions and its permission generation row go with the Agent. */
-  agentAuth: Pick<AgentAuthService, "revokeAll">;
+  agentAuth: Pick<AgentAuth, "revokeAll">;
 }
 
 /** How long aborted runs get to write their Traces before the folder is moved anyway, ms. */

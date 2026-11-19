@@ -78,5 +78,32 @@ export abstract class AgentAuthSessions {
   abstract deleteExpired(at: string): void;
 }
 
+/**
+ * AgentAuth: the mechanism the auth service implements — what the issue/authenticate paths
+ * call, declared apart from the class that implements it (auth/agent-auth-service.ts).
+ */
+@Interface()
+export abstract class AgentAuth {
+  /** Issues the Agent's session; the raw token leaves once. */
+  abstract issueSession(
+    projectId: string,
+    agentId: string,
+    now: Date,
+  ): { token: string; expiresAt: string; generation: number; role: AgentAuthRole };
+  /** The permission set the Agent runs under RIGHT NOW, from its CURRENT generation. */
+  abstract currentPermissions(projectId: string, agentId: string): readonly AgentPermission[];
+  /** Whether the CURRENT set carries the permission. */
+  abstract hasPermission(projectId: string, agentId: string, permission: AgentPermission): boolean;
+  /** The Agent's CURRENT generation row; null before its first session. */
+  abstract generationOf(projectId: string, agentId: string): AgentAuthGenerationRow | null;
+  /**
+   * Authenticates a presented Bearer; the context carries the Agent's CURRENT role,
+   * generation and the set derived from them.
+   */
+  abstract authenticate(bearer: string, now: Date): AgentAuthContext | null;
+  /** Drops the Agent's sessions AND its generation row (the Agent is archived). */
+  abstract revokeAll(projectId: string, agentId: string): void;
+}
+
 /** The permission the unified API layer checks a request against. */
 export type { AgentPermission };

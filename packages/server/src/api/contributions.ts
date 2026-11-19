@@ -28,7 +28,7 @@ import { cliCommandKeyFault } from "@prismshadow/penguin-core/cli";
 import type { CliCommandSummary } from "@prismshadow/penguin-core/cli";
 import type { AppEnv } from "../auth/middleware.js";
 import { bearerToken } from "../auth/middleware.js";
-import { AgentAuthService } from "../auth/agent-auth-service.js";
+import type { AgentAuth } from "../mechanisms/agent-auth.js";
 import { HttpError } from "../http/errors.js";
 import { badRequest, readJson, requireString } from "../http/validate.js";
 import type {
@@ -211,7 +211,7 @@ function endpointInfo(e: UnifiedApiEndpoint): UnifiedApiEndpointsResponse["endpo
  */
 export function unifiedApiRoutes(
   api: UnifiedApi,
-  agentAuth: AgentAuthService,
+  agentAuth: AgentAuth,
 ): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
@@ -305,7 +305,7 @@ export function unifiedApiRoutes(
 })
 export class UnifiedApiModule {
   @Provide() unifiedApi!: UnifiedApi;
-  @Use() private readonly agentAuth!: AgentAuthService;
+  @Use() private readonly agentAuth!: AgentAuth;
   @Bind("UnifiedApiRoutes.routes") routes!: Hono<AppEnv>;
 
   setup({ contributions }: ClassCtx) {

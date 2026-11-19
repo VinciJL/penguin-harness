@@ -43,7 +43,7 @@ import type { Schedules, SessionIndex } from "../../mechanisms/sessions.js";
 import type { Access } from "../../mechanisms/projects.js";
 import type { AgentApi } from "../../mechanisms/agent-api.js";
 import type { UserDraftsStore } from "../../mechanisms/account-data.js";
-import type { AgentAuthService } from "../../auth/agent-auth-service.js";
+import type { AgentAuth } from "../../mechanisms/agent-auth.js";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import { deleteAgentEverywhere } from "../../services/agent-deletion.js";
 import { migrateEmployeeAuthors } from "../../services/agent-author-migration.js";
@@ -65,7 +65,7 @@ export interface AgentsRouteDeps {
   /** Users' unsent drafts, which go with the Agent's Sessions. */
   drafts: Pick<UserDraftsStore, "deleteByAgent">;
   /** Issues the created Agent's auth session (the create response carries the raw token once). */
-  agentAuth: AgentAuthService;
+  agentAuth: Pick<AgentAuth, "issueSession" | "revokeAll">;
 }
 
 /** Window size in days for the card's activity sparkline (last 30 days, including today). */

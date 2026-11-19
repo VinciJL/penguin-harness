@@ -6,7 +6,7 @@
  * generation instead of frozen at its issue time.
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { AgentAuthSessions } from "../mechanisms/agent-auth.js";
+import type { AgentAuth, AgentAuthSessions } from "../mechanisms/agent-auth.js";
 import type {
   AgentAuthGenerationRow,
   AgentAuthSessionRow,
@@ -33,10 +33,12 @@ export interface AgentAuthContext {
 }
 
 @Component()
-export class AgentAuthService {
+export class AgentAuthService implements AgentAuth {
   @Use() private readonly agentAuthSessions!: AgentAuthSessions;
   /** The Agent's permission set, derived at its CURRENT generation and role. */
   @Use() private readonly agentAuthPermissions!: AgentAuthPermissions;
+  /** The Agent's auth-session issue/authenticate face, as consumers require it. */
+  @Provide() agentAuth!: AgentAuth;
 
   /**
    * Issues the Agent's session. Called when the Agent is created (and by the re-issue path);

@@ -54,7 +54,7 @@ import type { TraceIndex } from "../../mechanisms/traces.js";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import type { Sessions } from "../../runtime/session-manager.js";
 import { deleteOrganizationWithAgents } from "../../services/organization-deletion.js";
-import type { AgentAuthService } from "../../auth/agent-auth-service.js";
+import type { AgentAuth } from "../../mechanisms/agent-auth.js";
 import type { OrganizationDeletionDeps } from "../../services/organization-deletion.js";
 import { TICKET_ID_PATTERN } from "../../organization/files.js";
 import { ORG_TICKET_COLUMNS, isCalendarEventName, isChannelId } from "../../organization/paths.js";
@@ -1028,7 +1028,7 @@ export class OrgRoutes {
   @Use() private readonly schedulesRepo!: Schedules;
   @Use() private readonly errorsRepo!: ErrorLog;
   @Use() private readonly agentApi!: AgentApi;
-  @Use() private readonly agentAuth!: AgentAuthService;
+  @Use() private readonly agentAuth!: AgentAuth;
   @Bind("OrgRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     this.routes = organizationRoutes({

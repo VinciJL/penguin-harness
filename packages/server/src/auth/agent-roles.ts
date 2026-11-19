@@ -59,7 +59,7 @@ export function roleHas(role: AgentAuthRole, permission: AgentPermission): boole
   return ROLE_PERMISSIONS[role].includes(permission);
 }
 
-/** The mechanism the auth service implements; the repo (db/repos/agent-auth-sessions.ts) stores it. */
+/** The mechanism the permission provider implements — the interface the auth service requires. */
 @Interface()
 export abstract class AgentAuthPermissions {
   /** The permission set the Agent's CURRENT generation and role derive to. */

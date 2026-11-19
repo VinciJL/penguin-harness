@@ -63,7 +63,7 @@ describe("the unified api layer", () => {
     const { api } = boot([contributed("demo", { apiId: "echo", cli: true, http: false })]);
     const e: UnifiedApiEndpoint = api.list()[0]!;
     expect(e.http).toBeUndefined();
-    expect(e.cli).toMatchObject({ key: "demo/echo" });
+    expect(e.cli).toMatchObject({ key: "test/echo" });
     expect(e.run).toBeTypeOf("function");
     expect(e.handle).toBeUndefined();
   });
@@ -103,7 +103,7 @@ describe("the unified api layer", () => {
       contributed("demo", { apiId: "ok.one", cli: true, http: true }),
     ]);
     const names = api.list().map((e) => e.name);
-    expect(names).toEqual(["demo/ok.one"]);
+    expect(names).toEqual(["test/ok.one"]);
   });
 
   it("skips a second bind of the same path, command key, or full key", () => {
@@ -113,7 +113,7 @@ describe("the unified api layer", () => {
       // The same full key `<package, apiId>` contributed twice: the later one skipped.
       contributed("demo", { apiId: "first", cli: false, http: true }),
     ]);
-    expect(api.list().map((e) => e.name)).toEqual(["demo/first"]);
+    expect(api.list().map((e) => e.name)).toEqual(["test/first"]);
   });
 
   it("requires the code half a bound face calls", () => {
@@ -126,6 +126,6 @@ describe("the unified api layer", () => {
       contributed("demo", { apiId: "no.run", cli: CLI_OPTIONS, http: false }, { run: undefined }),
       contributed("demo", { apiId: "good", cli: true, http: true }),
     ]);
-    expect(api.list().map((e) => e.name)).toEqual(["demo/good"]);
+    expect(api.list().map((e) => e.name)).toEqual(["test/good"]);
   });
 });

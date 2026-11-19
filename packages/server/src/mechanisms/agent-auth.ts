@@ -14,6 +14,7 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { AgentAuthRole } from "../auth/agent-roles.js";
+import type { AgentAuthContext } from "../auth/agent-auth-service.js";
 
 /** One issued session, as surfaces show it (never the raw token). */
 export interface AgentAuthSessionInfo {

@@ -62,6 +62,16 @@ export { sessionShell } from "../environment/tools/command/shell.js";
 export type * from "./sandbox.js";
 export type * from "./languages.js";
 export type * from "./library.js";
+export type {
+  ApiEndpointCode,
+  ApiEndpointData,
+  ApiEndpointEntry,
+  ApiEndpointHandler,
+  ApiRunResult,
+  CliBindOptions,
+  HttpBindOptions,
+  HttpMethod,
+} from "../api.js";
 
 /**
  * What a plugin package's default export is.

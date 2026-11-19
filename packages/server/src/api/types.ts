@@ -8593,3 +8593,57 @@ export interface DesktopBrowserEventMessage {
   type: "desktop-browser-event";
   event: DesktopBrowserEvent;
 }
+
+// ---------------------------------------------------------------------------
+// Unified API contributions
+// ---------------------------------------------------------------------------
+
+/** Whether a face of an endpoint is bound, and at what shape (`UnifiedApiModule.endpoints`). */
+export type UnifiedApiFaceInfo =
+  | false
+  | { method: string; path: string; summary: { en: string; zh: string } }
+  | { key: string; summary: { en: string; zh: string } };
+
+/** One endpoint of the unified API layer, as the listing shows it. */
+export interface UnifiedApiEndpointInfo {
+  /** The endpoint's name — invoke and run address it by it. */
+  name: string;
+  /** The http bind: `false` when unbound, else the method and path the endpoint answers. */
+  http: false | { method: string; path: string; summary: { en: string; zh: string } };
+  /** The cli bind: `false` when unbound, else the command key the endpoint answers. */
+  cli: false | { key: string; summary: { en: string; zh: string } };
+}
+
+/** GET /api/apis: every endpoint contributed through the unified API layer. */
+export interface UnifiedApiEndpointsResponse {
+  endpoints: UnifiedApiEndpointInfo[];
+}
+
+/** POST /api/apis/invoke: calls one endpoint's http face with the caller's input. */
+export interface UnifiedApiInvokeRequest {
+  /** The endpoint's name, as the listing shows it. */
+  endpoint: string;
+  /** The endpoint's own input, carried opaquely. */
+  input?: unknown;
+}
+
+/** What one invoke answered. */
+export interface UnifiedApiInvokeResponse {
+  /** The endpoint's own output, carried opaquely. */
+  result: unknown;
+}
+
+/** POST /api/apis/run: runs one endpoint's cli face. */
+export interface UnifiedApiRunRequest {
+  /** The endpoint's name, as the listing shows it. */
+  endpoint: string;
+  /** The arguments, as they would follow the command. */
+  args: string[];
+}
+
+/** What one run answered: the command's exit code and what it wrote. */
+export interface UnifiedApiRunResponse {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}

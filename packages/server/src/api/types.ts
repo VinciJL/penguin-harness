@@ -8609,14 +8609,14 @@ export interface DesktopBrowserEventMessage {
 // Unified API contributions
 // ---------------------------------------------------------------------------
 
-/** Whether a face of an endpoint is bound, and at what shape (`UnifiedApiModule.endpoints`). */
-export type UnifiedApiFaceInfo =
+/** Whether a face of an endpoint is bound, and at what shape (`ApiModule.endpoints`). */
+export type ApiFaceInfo =
   | false
   | { method: string; path: string; summary: { en: string; zh: string } }
   | { key: string; summary: { en: string; zh: string } };
 
 /** One endpoint of the unified API layer, as the listing shows it. */
-export interface UnifiedApiEndpointInfo {
+export interface ApiEndpointInfo {
   /**
    * The endpoint's full key, `<package>/<apiId>` — the contributor's package plus the id its
    * data half declares. Unique; invoke and run address the endpoint by it.
@@ -8629,12 +8629,12 @@ export interface UnifiedApiEndpointInfo {
 }
 
 /** GET /api/apis: every endpoint contributed through the unified API layer. */
-export interface UnifiedApiEndpointsResponse {
-  endpoints: UnifiedApiEndpointInfo[];
+export interface ApiEndpointsResponse {
+  endpoints: ApiEndpointInfo[];
 }
 
 /** POST /api/apis/invoke: calls one endpoint's http face with the caller's input. */
-export interface UnifiedApiInvokeRequest {
+export interface ApiInvokeRequest {
   /** The endpoint's name, as the listing shows it. */
   endpoint: string;
   /** The endpoint's own input, carried opaquely. */
@@ -8642,13 +8642,13 @@ export interface UnifiedApiInvokeRequest {
 }
 
 /** What one invoke answered. */
-export interface UnifiedApiInvokeResponse {
+export interface ApiInvokeResponse {
   /** The endpoint's own output, carried opaquely. */
   result: unknown;
 }
 
 /** POST /api/apis/run: runs one endpoint's cli face. */
-export interface UnifiedApiRunRequest {
+export interface ApiRunRequest {
   /** The endpoint's name, as the listing shows it. */
   endpoint: string;
   /** The arguments, as they would follow the command. */
@@ -8656,7 +8656,7 @@ export interface UnifiedApiRunRequest {
 }
 
 /** What one run answered: the command's exit code and what it wrote. */
-export interface UnifiedApiRunResponse {
+export interface ApiRunResponse {
   exitCode: number;
   stdout: string;
   stderr: string;

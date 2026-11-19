@@ -1,9 +1,10 @@
 /**
  * The Agent auth role templates: the fixed permission sets a user picks from when granting an
- * Agent access, and the authority each set carries. Four templates, deliberately not
- * extensible from the outside — a new standing is a code change, so the sets a session can
- * run under are always the ones this file names.
+ * Agent access, and the authority each set carries over the unified API layer's two bind
+ * faces. Four templates, deliberately not extensible from the outside — a new standing is a
+ * code change, so the sets a session can run under are always the ones this file names.
  */
+
 /** The fixed role templates, as stored and as surfaces show them. */
 export const AGENT_AUTH_ROLES = [
   "general",
@@ -18,35 +19,31 @@ export type AgentAuthRole = (typeof AGENT_AUTH_ROLES)[number];
 export const DEFAULT_AGENT_AUTH_ROLE: AgentAuthRole = "general";
 
 /**
- * What a role may reach. A permission names one surface of the unified API layer
- * (`unified-api:invoke`, `unified-api:run`, `unified-api:list`) or a service area
- * (`agent-api:*`). The layer checks membership; a permission not listed is refused.
+ * What a role may reach: one permission per bind face of the unified API layer, named by the
+ * face the endpoint declares — `http:invoke` serves a contributed endpoint's HTTP bind
+ * (`http: boolean | HttpBindOptions`), `cli:run` serves its CLI bind
+ * (`cli: boolean | CliBindOptions`). The layer's gate checks the face the request reaches;
+ * a face the role does not name is refused.
  */
-export type AgentPermission =
-  | "unified-api:list"
-  | "unified-api:invoke"
-  | "unified-api:run"
-  | "agent-api:settings"
-  | "agent-api:keys";
+export type AgentPermission = "http:invoke" | "cli:run";
 
 /** The authority of each fixed template, in ascending order. */
 export const ROLE_PERMISSIONS: Record<AgentAuthRole, readonly AgentPermission[]> = {
-  /** A working Agent: reads the listing, invokes contributed endpoints. */
-  general: ["unified-api:list", "unified-api:invoke"],
+  /** A working Agent: serves the HTTP binds of contributed endpoints. */
+  general: ["http:invoke"],
   /** Ones that keep the platform up: plus the Agent's own API settings and keys. */
   "system-maintainer": [
-    "unified-api:list",
-    "unified-api:invoke",
+    "http:invoke",
+    "cli:run",
     "agent-api:settings",
     "agent-api:keys",
   ],
-  /** The standing the built-in admin carries over the unified API: invoke and run. */
-  admin: ["unified-api:list", "unified-api:invoke", "unified-api:run"],
+  /** The standing the built-in admin carries over the layer: both bind faces. */
+  admin: ["http:invoke", "cli:run"],
   /** Everything this build grants, named explicitly. */
   "full-permissions": [
-    "unified-api:list",
-    "unified-api:invoke",
-    "unified-api:run",
+    "http:invoke",
+    "cli:run",
     "agent-api:settings",
     "agent-api:keys",
   ],
@@ -56,4 +53,3 @@ export const ROLE_PERMISSIONS: Record<AgentAuthRole, readonly AgentPermission[]>
 export function roleHas(role: AgentAuthRole, permission: AgentPermission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
 }
-

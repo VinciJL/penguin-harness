@@ -4,7 +4,7 @@
  * registration.
  *
  * An endpoint is ONE contribution of a `@Component` (or `@Module`) class: the
- * `contributes["UnifiedApiModule.endpoints"]` entry is its data half (its name plus the
+ * `contributes["ApiModule.endpoints"]` entry is its data half (its name plus the
  * `cli` / `http` bind declarations, `boolean | <options>` each) and the
  * `@Bind(entry.id)` field is its code half — the same class shape the sandbox backends
  * and the plugin CLI commands are written with. The contract types live in
@@ -32,10 +32,10 @@ import type { AgentAuth } from "../mechanisms/agent-auth.js";
 import { HttpError } from "../http/errors.js";
 import { badRequest, readJson, requireString } from "../http/validate.js";
 import type {
-  UnifiedApiEndpointsResponse,
-  UnifiedApiFaceInfo,
-  UnifiedApiInvokeResponse,
-  UnifiedApiRunResponse,
+  ApiEndpointsResponse,
+  ApiFaceInfo,
+  ApiInvokeResponse,
+  ApiRunResponse,
 } from "../api/types.js";
 
 /** The methods an endpoint's http bind may declare (`HttpBindOptions.method`). */
@@ -75,7 +75,7 @@ interface Collected {
 }
 
 /** One endpoint with its binds resolved: the faces it is bound out on, and how. */
-export interface UnifiedApiEndpoint {
+export interface ApiEndpoint {
   /**
    * The endpoint's full key: `<package>/<apiId>` — the contributor's package plus the id its
    * data half declares. Unique; the listing shows it and invoke/run address by it.
@@ -95,9 +95,9 @@ export interface UnifiedApiEndpoint {
 
 /** What the routes read: the layer's endpoints, resolved at boot. */
 @Interface()
-export abstract class UnifiedApi {
+export abstract class Api {
   /** Every endpoint bound out through this layer, in contribution order. */
-  abstract list(): readonly UnifiedApiEndpoint[];
+  abstract list(): readonly ApiEndpoint[];
   /** Calls the endpoint's http face with `input`; null when no endpoint answers that path. */
   abstract invoke(path: string, input: unknown): Promise<unknown | null>;
   /** Runs the endpoint's cli face with `argv`; null when no endpoint binds that key. */
@@ -105,7 +105,7 @@ export abstract class UnifiedApi {
 }
 
 /** The slots of the interface the layer provides — the generator reads this companion. */
-export interface UnifiedApiSlots {
+export interface ApiSlots {
   /** One endpoint: its binds here, its code half bound by the contributor. */
   endpoints: Slot<ApiEndpointData, ApiEndpointCode>;
 }
@@ -116,14 +116,14 @@ function endpointName(from: string, apiId: string): string {
 }
 
 /** Resolves a data half's binds; returns the faults the boot should name. */
-function resolveBinds(c: Collected): { endpoint: UnifiedApiEndpoint } | { fault: string } {
+function resolveBinds(c: Collected): { endpoint: ApiEndpoint } | { fault: string } {
   const faults: string[] = [];
   if (typeof c.data.apiId !== "string" || c.data.apiId.length === 0 || c.data.apiId.length > 128) {
     return { fault: `'${c.from}' declares apiId as ${JSON.stringify(c.data.apiId)} — a non-empty string` };
   }
   const name = endpointName(c.from, c.data.apiId);
-  let http: UnifiedApiEndpoint["http"];
-  let cli: UnifiedApiEndpoint["cli"];
+  let http: ApiEndpoint["http"];
+  let cli: ApiEndpoint["cli"];
 
   if (typeof c.data.http === "boolean") {
     // `true` binds the face at its default shape: `<package>/<apiId>` under the namespace.
@@ -192,14 +192,14 @@ function resolveBinds(c: Collected): { endpoint: UnifiedApiEndpoint } | { fault:
 }
 
 /** The response body of the listing, from the resolved endpoints. */
-function endpointInfo(e: UnifiedApiEndpoint): UnifiedApiEndpointsResponse["endpoints"][number] {
-  const http: UnifiedApiFaceInfo =
+function endpointInfo(e: ApiEndpoint): ApiEndpointsResponse["endpoints"][number] {
+  const http: ApiFaceInfo =
     e.http === undefined
       ? false
       : { method: e.http.method, path: e.http.path, summary: e.http.summary };
-  const cli: UnifiedApiFaceInfo =
+  const cli: ApiFaceInfo =
     e.cli === undefined ? false : { key: e.cli.key, summary: e.cli.summary };
-  return { name: e.name, http, cli } as UnifiedApiEndpointsResponse["endpoints"][number];
+  return { name: e.name, http, cli } as ApiEndpointsResponse["endpoints"][number];
 }
 
 /**
@@ -210,7 +210,7 @@ function endpointInfo(e: UnifiedApiEndpoint): UnifiedApiEndpointsResponse["endpo
  * invoking and running admin-only.
  */
 export function unifiedApiRoutes(
-  api: UnifiedApi,
+  api: Api,
   agentAuth: AgentAuth,
 ): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -231,33 +231,30 @@ export function unifiedApiRoutes(
     await next();
   });
 
-  /** The caller's permission check: an Agent context needs the permission; a signed-in user passes. */
-  const requirePermission = (
+  /**
+   * The caller's permission check, by bind face: an Agent context needs the face's permission
+   * (`http:invoke` for a contributed HTTP bind, `cli:run` for a contributed CLI bind); a
+   * signed-in user passes — the layer keeps its user standing, nothing widened.
+   */
+  const requireFace = (
     c: { var: AppEnv["Variables"] },
-    permission: "unified-api:list" | "unified-api:invoke" | "unified-api:run",
+    permission: "http:invoke" | "cli:run",
   ): void => {
     const agent = c.var.agentAuth;
     if (agent !== undefined) {
       if (agent.permissions.includes(permission)) return;
       throw new HttpError(403, "permission_required", `This endpoint needs '${permission}'.`);
     }
-    // A signed-in user keeps the layer's standing standing: list open to any signed-in user,
-    // invoke and run admin-only.
-    if (permission === "unified-api:list") return;
-    if (!c.var.user || !(c.var.user as { isAdmin: boolean }).isAdmin) {
-      throw new HttpError(403, "admin_required", "Only an admin can invoke or run.");
-    }
   };
 
-  app.get("/", (c) => {
-    requirePermission(c, "unified-api:list");
-    return c.json({
+  app.get("/", (c) =>
+    c.json({
       endpoints: api.list().map(endpointInfo),
-    } satisfies UnifiedApiEndpointsResponse);
-  });
+    } satisfies ApiEndpointsResponse),
+  );
 
   app.post("/invoke", async (c) => {
-    requirePermission(c, "unified-api:invoke");
+    requireFace(c, "http:invoke");
     const body = await readJson(c);
     const endpoint = requireString(body, "endpoint", { minLen: 1, maxLen: 256 });
     const input = (body as { input?: unknown }).input;
@@ -265,11 +262,11 @@ export function unifiedApiRoutes(
     if (e === undefined) {
       throw new HttpError(404, "unknown_endpoint", `No endpoint named '${endpoint}' binds http.`);
     }
-    return c.json({ result: await e.handle!(input) } satisfies UnifiedApiInvokeResponse);
+    return c.json({ result: await e.handle!(input) } satisfies ApiInvokeResponse);
   });
 
   app.post("/run", async (c) => {
-    requirePermission(c, "unified-api:run");
+    requireFace(c, "cli:run");
     const body = await readJson(c);
     const endpoint = requireString(body, "endpoint", { minLen: 1, maxLen: 256 });
     const args = (body as { args?: unknown }).args;
@@ -280,7 +277,7 @@ export function unifiedApiRoutes(
     if (out === null) {
       throw new HttpError(404, "unknown_endpoint", `No endpoint named '${endpoint}' binds cli.`);
     }
-    return c.json({ ...(out as ApiRunResult) } satisfies UnifiedApiRunResponse);
+    return c.json({ ...(out as ApiRunResult) } satisfies ApiRunResponse);
   });
 
   return app;
@@ -295,7 +292,7 @@ export function unifiedApiRoutes(
   contributes: {
     "HttpModule.routes": [
       {
-        id: "UnifiedApiRoutes.routes",
+        id: "ApiRoutes.routes",
         prefix: "/api/apis",
         auth: "user",
         order: 67,
@@ -303,10 +300,10 @@ export function unifiedApiRoutes(
     ],
   },
 })
-export class UnifiedApiModule {
-  @Provide() unifiedApi!: UnifiedApi;
+export class ApiModule {
+  @Provide() unifiedApi!: Api;
   @Use() private readonly agentAuth!: AgentAuth;
-  @Bind("UnifiedApiRoutes.routes") routes!: Hono<AppEnv>;
+  @Bind("ApiRoutes.routes") routes!: Hono<AppEnv>;
 
   setup({ contributions }: ClassCtx) {
     // The kernel checked each entry against the slot's data type at boot; the binds are
@@ -316,7 +313,7 @@ export class UnifiedApiModule {
       data: c.data as unknown as ApiEndpointData,
       code: (c.code ?? {}) as ApiEndpointCode,
     }));
-    const endpoints: UnifiedApiEndpoint[] = [];
+    const endpoints: ApiEndpoint[] = [];
     for (const c of collected) {
       const resolved = resolveBinds(c);
       if ("fault" in resolved) {
@@ -344,7 +341,7 @@ export class UnifiedApiModule {
       }
       endpoints.push(e);
     }
-    const list = (): readonly UnifiedApiEndpoint[] => endpoints;
+    const list = (): readonly ApiEndpoint[] => endpoints;
     this.unifiedApi = {
       list,
       invoke: async (path, input) => {

@@ -3,7 +3,7 @@
  * declarations that say which faces it is bound out on.
  *
  * An endpoint is ONE contribution of a `@Component` (or `@Module`) class: the
- * `contributes["UnifiedApiModule.endpoints"]` entry is its data half (its name plus the two
+ * `contributes["ApiModule.endpoints"]` entry is its data half (its name plus the two
  * bind declarations) and the `@Bind(entry.id)` field is its code half — the same class shape
  * the sandbox backends and the plugin CLI commands are written with. One registration, two
  * faces; the declaration on each face is `boolean | <options>`:
@@ -54,7 +54,7 @@ export interface HttpBindOptions {
   summary: CliCommandSummary;
 }
 
-/** The data half of one endpoint: the slot's data type (`UnifiedApiModule.endpoints`). */
+/** The data half of one endpoint: the slot's data type (`ApiModule.endpoints`). */
 export interface ApiEndpointData {
   /**
    * The endpoint's id, unique within the contributing package. The endpoint's full key is the

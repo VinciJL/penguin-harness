@@ -1,6 +1,6 @@
 /**
  * The unified API layer: what one registration binds out, and what the layer refuses.
- * `UnifiedApiModule` is wired by hand — the point is the resolution of the binds and
+ * `ApiModule` is wired by hand — the point is the resolution of the binds and
  * the routes over them, not the tree around them.
  *
  * - An endpoint contributed with both binds shows in the listing with both shapes.
@@ -13,8 +13,8 @@ import { describe, expect, it } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { ApiEndpointCode } from "@prismshadow/penguin-core/plugin";
-import { UnifiedApiModule } from "../src/api/contributions.js";
-import type { UnifiedApi, UnifiedApiEndpoint } from "../src/api/contributions.js";
+import { ApiModule } from "../src/api/contributions.js";
+import type { Api, ApiEndpoint } from "../src/api/contributions.js";
 
 /** A code half with both halves, each echoing its input. */
 function code(partial: Partial<ApiEndpointCode>): ApiEndpointCode {
@@ -35,8 +35,8 @@ function contributed(
 }
 
 /** Boots the module over the given contributions and returns its api. */
-function boot(contributions: Contributed[]): { api: UnifiedApi } {
-  const m = wire(UnifiedApiModule, {});
+function boot(contributions: Contributed[]): { api: Api } {
+  const m = wire(ApiModule, {});
   m.setup({ contributions: { endpoints: contributions } } as unknown as ClassCtx);
   return { api: m.unifiedApi };
 }
@@ -61,7 +61,7 @@ describe("the unified api layer", () => {
 
   it("binds a bare true at the default shape and false not at all", () => {
     const { api } = boot([contributed("demo", { apiId: "echo", cli: true, http: false })]);
-    const e: UnifiedApiEndpoint = api.list()[0]!;
+    const e: ApiEndpoint = api.list()[0]!;
     expect(e.http).toBeUndefined();
     expect(e.cli).toMatchObject({ key: "test/echo" });
     expect(e.run).toBeTypeOf("function");

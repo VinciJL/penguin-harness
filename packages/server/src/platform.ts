@@ -70,6 +70,7 @@ import { HarnessHistoryStore } from "./services/harness-history.js";
 import { UsersRepo } from "./db/repos/users.js";
 import { AuthSessionsRepo } from "./db/repos/auth-sessions.js";
 import { AgentAuthSessionsRepo } from "./db/repos/agent-auth-sessions.js";
+import { AgentAuth, AgentAuthPermissions, AgentAuthSessions } from "./mechanisms/agent-auth.js";
 import { AgentAuthService, AgentAuthPermissionProvider } from "./auth/agent-auth-service.js";
 import { ServerSettingsRepo } from "./db/repos/server-settings.js";
 import { UiPrefsRepo } from "./db/repos/ui-prefs.js";
@@ -329,7 +330,7 @@ export class RuntimeModule {}
     AuthRoutes,
     RemoteRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
+  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams, AgentAuth, AgentAuthPermissions, AgentAuthSessions],
 })
 export class IdentityModule {}
 

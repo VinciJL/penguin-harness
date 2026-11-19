@@ -118,6 +118,8 @@ export function open024(): DatabaseSync {
   db.exec(
     "DROP INDEX IF EXISTS idx_agent_api_keys_agent; DROP TABLE IF EXISTS agent_api_keys; DROP TABLE IF EXISTS agent_api;",
   );
+  db.exec("DROP TABLE IF EXISTS agent_auth_sessions");
+  db.exec("DROP TABLE IF EXISTS agent_auth_generations");
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
@@ -133,6 +135,8 @@ export function open024(): DatabaseSync {
 /** A 0.2.9 database: 0.2.4 plus messaging, still goal_state; through 2026-08-31-messaging-delivery-flags. */
 export function open029(): DatabaseSync {
   const db = openFresh();
+  db.exec("DROP TABLE IF EXISTS agent_auth_sessions");
+  db.exec("DROP TABLE IF EXISTS agent_auth_generations");
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
@@ -148,6 +152,8 @@ export function open029(): DatabaseSync {
 /** A database from before the user profile: through `machines`, no company mode yet. */
 export function openPreProfile(): DatabaseSync {
   const db = openFresh();
+  db.exec("DROP TABLE IF EXISTS agent_auth_sessions");
+  db.exec("DROP TABLE IF EXISTS agent_auth_generations");
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");

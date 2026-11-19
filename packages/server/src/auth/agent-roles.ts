@@ -4,8 +4,6 @@
  * extensible from the outside — a new standing is a code change, so the sets a session can
  * run under are always the ones this file names.
  */
-import { Interface } from "@prismshadow/penguin-core/kernel";
-
 /** The fixed role templates, as stored and as surfaces show them. */
 export const AGENT_AUTH_ROLES = [
   "general",
@@ -59,9 +57,3 @@ export function roleHas(role: AgentAuthRole, permission: AgentPermission): boole
   return ROLE_PERMISSIONS[role].includes(permission);
 }
 
-/** The mechanism the permission provider implements — the interface the auth service requires. */
-@Interface()
-export abstract class AgentAuthPermissions {
-  /** The permission set the Agent's CURRENT generation and role derive to. */
-  abstract permissionsOf(projectId: string, agentId: string): readonly AgentPermission[];
-}

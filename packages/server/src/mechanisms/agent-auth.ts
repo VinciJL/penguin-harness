@@ -44,6 +44,13 @@ export interface AgentAuthGenerationRow {
   role: AgentAuthRole;
 }
 
+/** The permission-set face: what AgentAuthPermissionProvider implements. */
+@Interface()
+export abstract class AgentAuthPermissions {
+  /** The permission set the Agent's CURRENT generation and role derive to. */
+  abstract permissionsOf(projectId: string, agentId: string): readonly AgentPermission[];
+}
+
 /** AgentAuthSessions: the mechanism AgentAuthSessionsRepo implements. */
 @Interface()
 export abstract class AgentAuthSessions {

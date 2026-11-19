@@ -17,7 +17,7 @@
  * nothing the layer serves is public, and nothing outside the layer is widened.
  */
 import { Hono } from "hono";
-import { Bind, Interface, Module, Provide } from "@prismshadow/penguin-core/kernel";
+import { Bind, Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed, Slot } from "@prismshadow/penguin-core/kernel";
 import type {
   ApiEndpointCode,

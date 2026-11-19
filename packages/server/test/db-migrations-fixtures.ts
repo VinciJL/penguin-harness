@@ -190,6 +190,8 @@ const PRE_CHANNEL_CHAT_DDL = `
 /** Through 2026-09-16-company-mode-org-caches: company mode's caches, before chat became channels. */
 export function openOrgCaches(): DatabaseSync {
   const db = openFresh();
+  db.exec("DROP TABLE IF EXISTS agent_auth_sessions");
+  db.exec("DROP TABLE IF EXISTS agent_auth_generations");
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
@@ -202,6 +204,8 @@ export function openOrgCaches(): DatabaseSync {
 /** Through 2026-09-16-company-mode-channels: channels, and no desk-notice queue yet. */
 export function openChannels(): DatabaseSync {
   const db = openFresh();
+  db.exec("DROP TABLE IF EXISTS agent_auth_sessions");
+  db.exec("DROP TABLE IF EXISTS agent_auth_generations");
   db.exec("DROP TABLE IF EXISTS org_desk_notices");
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
@@ -213,6 +217,8 @@ export function openChannels(): DatabaseSync {
 /** Through 2026-09-16-company-mode-desk-notices: the promotions table does not exist yet. */
 export function openDeskNotices(): DatabaseSync {
   const db = openFresh();
+  db.exec("DROP TABLE IF EXISTS agent_auth_sessions");
+  db.exec("DROP TABLE IF EXISTS agent_auth_generations");
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   db.exec("DROP TABLE IF EXISTS model_promotions");
@@ -223,6 +229,8 @@ export function openDeskNotices(): DatabaseSync {
 /** Through 2026-09-17-model-promotions: provider auth refresh tokens do not exist yet. */
 export function openPromotions(): DatabaseSync {
   const db = openFresh();
+  db.exec("DROP TABLE IF EXISTS agent_auth_sessions");
+  db.exec("DROP TABLE IF EXISTS agent_auth_generations");
   db.exec("DROP TABLE IF EXISTS model_provider_auth_tokens");
   dropBrowserExtensions(db);
   stampThrough(db, "2026-09-17-model-promotions");
@@ -232,6 +240,8 @@ export function openPromotions(): DatabaseSync {
 /** Through 2026-09-23-machines-columns: everything before the Chrome pairings. */
 export function openMachinesColumns(): DatabaseSync {
   const db = openFresh();
+  db.exec("DROP TABLE IF EXISTS agent_auth_sessions");
+  db.exec("DROP TABLE IF EXISTS agent_auth_generations");
   dropBrowserExtensions(db);
   stampThrough(db, "2026-09-23-machines-columns");
   return db;

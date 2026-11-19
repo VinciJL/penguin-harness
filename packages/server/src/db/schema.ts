@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS agent_auth_generations (
   agent_id    TEXT NOT NULL,
   generation  INTEGER NOT NULL,
   role        TEXT NOT NULL,              -- the Agent's current role template
+  allowed_apis TEXT NOT NULL DEFAULT '[]', -- the granted endpoint keys (<package>/<apiId>), as a JSON array; roles whose scope spans every endpoint bypass it
   PRIMARY KEY (project_id, agent_id)
 );
 

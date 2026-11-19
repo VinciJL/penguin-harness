@@ -4,15 +4,16 @@
  *
  * The same shape the user auth keeps: a server-side row per session, the raw token only in
  * the Agent's vault, the row its sha256. Issued when the Agent is created (or first needs
- * one); every session of the Agent goes when the Agent is archived. The permission set is
- * never stored with the session — each request re-derives it from the Agent's CURRENT
- * generation, so a role change hot-reloads without re-issue and no set from an older
- * generation outlives one request.
+ * one); every session of the Agent goes when the Agent is archived. Authorization is per
+ * endpoint key — the layer's endpoints are addressed by `<package>/<apiId>`, and one
+ * per-endpoint check governs both bind faces (the CLI face reaches the server over HTTP
+ * too). What an Agent may reach is the GRANT bound to its CURRENT generation: a role whose
+ * scope spans every endpoint, plus the explicit api keys granted to it. The grant is never
+ * stored with the session — each request re-derives it from the CURRENT generation, so a
+ * role or grant change hot-reloads without re-issue and no stale grant outlives one request.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { AgentAuthRole } from "../auth/agent-roles.js";
-import type { AgentAuthContext } from "../auth/agent-auth-service.js";
-import type { AgentPermission } from "../auth/agent-roles.js";
 
 /** One issued session, as surfaces show it (never the raw token). */
 export interface AgentAuthSessionInfo {
@@ -37,19 +38,33 @@ export interface AgentAuthSessionRow {
   lastUsedAt: string | null;
 }
 
+/**
+ * The Agent's CURRENT grant: the role's scope over the layer's endpoints plus the explicit
+ * api keys (`<package>/<apiId>`) granted to it. What every request is checked against.
+ */
+export interface AgentAuthGrant {
+  role: AgentAuthRole;
+  generation: number;
+  /** true = the role spans every endpoint the layer holds (`admin`, `full-permissions`). */
+  allEndpoints: boolean;
+  /** The explicitly granted endpoint keys, `<package>/<apiId>`. */
+  apiIds: readonly string[];
+}
+
 /** The Agent's CURRENT generation row: what re-derivation reads. */
 export interface AgentAuthGenerationRow {
   projectId: string;
   agentId: string;
   generation: number;
   role: AgentAuthRole;
+  apiIds: readonly string[];
 }
 
-/** The permission-set face: what AgentAuthPermissionProvider implements. */
+/** The per-endpoint grant face: what AgentAuthPermissionProvider implements. */
 @Interface()
 export abstract class AgentAuthPermissions {
-  /** The permission set the Agent's CURRENT generation and role derive to. */
-  abstract permissionsOf(projectId: string, agentId: string): readonly AgentPermission[];
+  /** The Agent's CURRENT grant, from its CURRENT generation and role. */
+  abstract grantOf(projectId: string, agentId: string): AgentAuthGrant | null;
 }
 
 /** AgentAuthSessions: the mechanism AgentAuthSessionsRepo implements. */
@@ -60,6 +75,7 @@ export abstract class AgentAuthSessions {
     projectId: string;
     agentId: string;
     role: AgentAuthRole;
+    apiIds: readonly string[];
     generation: number;
     now: Date;
     ttlMs: number;
@@ -69,13 +85,14 @@ export abstract class AgentAuthSessions {
   /** The Agent's CURRENT generation row; null before its first session. */
   abstract generationOf(projectId: string, agentId: string): AgentAuthGenerationRow | null;
   /**
-   * Sets the Agent's CURRENT generation and role. Every live session keeps its token but
-   * re-derives its permission set from this at its next request.
+   * Sets the Agent's CURRENT generation, role and granted api keys. Every live session keeps
+   * its token but re-derives its grant from this at its next request.
    */
   abstract bumpGeneration(
     projectId: string,
     agentId: string,
     role: AgentAuthRole,
+    apiIds: readonly string[],
     generation: number,
   ): void;
   abstract touch(tokenHash: string, at: string): void;
@@ -98,20 +115,17 @@ export abstract class AgentAuth {
     agentId: string,
     now: Date,
   ): { token: string; expiresAt: string; generation: number; role: AgentAuthRole };
-  /** The permission set the Agent runs under RIGHT NOW, from its CURRENT generation. */
-  abstract currentPermissions(projectId: string, agentId: string): readonly AgentPermission[];
-  /** Whether the CURRENT set carries the permission. */
-  abstract hasPermission(projectId: string, agentId: string, permission: AgentPermission): boolean;
+  /** The Agent's CURRENT grant, from its CURRENT generation and role. */
+  abstract currentGrant(projectId: string, agentId: string): AgentAuthGrant | null;
+  /** Whether the CURRENT grant reaches the endpoint key `<package>/<apiId>`. */
+  abstract allowsEndpoint(projectId: string, agentId: string, apiId: string): boolean;
   /** The Agent's CURRENT generation row; null before its first session. */
   abstract generationOf(projectId: string, agentId: string): AgentAuthGenerationRow | null;
   /**
-   * Authenticates a presented Bearer; the context carries the Agent's CURRENT role,
-   * generation and the set derived from them.
+   * Authenticates a presented Bearer; the context carries the Agent's CURRENT grant —
+   * a session issued at an older generation reads the new one here.
    */
   abstract authenticate(bearer: string, now: Date): AgentAuthContext | null;
   /** Drops the Agent's sessions AND its generation row (the Agent is archived). */
   abstract revokeAll(projectId: string, agentId: string): void;
 }
-
-/** The permission the unified API layer checks a request against. */
-export type { AgentPermission };

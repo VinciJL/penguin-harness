@@ -28,6 +28,7 @@ export const agentAuthSessions: Migration = {
         agent_id    TEXT NOT NULL,
         generation  INTEGER NOT NULL,
         role        TEXT NOT NULL,                  -- the Agent's current role template; re-derivation reads THIS, not the session's stamped role
+        allowed_apis TEXT NOT NULL DEFAULT '[]',    -- the granted endpoint keys (<package>/<apiId>), JSON; per-endpoint auth covers both bind faces (cli reaches the server over HTTP too)
         PRIMARY KEY (project_id, agent_id)
       );
     `);

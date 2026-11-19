@@ -1,8 +1,11 @@
 /**
- * The Agent auth role templates: the fixed permission sets a user picks from when granting an
- * Agent access, and the authority each set carries over the unified API layer's two bind
- * faces. Four templates, deliberately not extensible from the outside — a new standing is a
- * code change, so the sets a session can run under are always the ones this file names.
+ * The Agent auth role templates: the fixed standings a user picks from when granting an Agent
+ * access. A role binds a SCOPE over the unified API layer's endpoints — the layer's endpoints
+ * are addressed by their full key `<package>/<apiId>`, and authorization is per endpoint key,
+ * which covers both bind faces at once (the CLI face reaches the server over HTTP too, so one
+ * per-endpoint check governs http and cli alike). Four templates, deliberately not extensible
+ * from the outside — a new standing is a code change, so the sets a session can run under are
+ * always the ones this file names.
  */
 
 /** The fixed role templates, as stored and as surfaces show them. */
@@ -19,42 +22,18 @@ export type AgentAuthRole = (typeof AGENT_AUTH_ROLES)[number];
 export const DEFAULT_AGENT_AUTH_ROLE: AgentAuthRole = "general";
 
 /**
- * What a role may reach: one permission per bind face of the unified API layer, named by the
- * face the endpoint declares — `http:invoke` serves a contributed endpoint's HTTP bind
- * (`http: boolean | HttpBindOptions`), `cli:run` serves its CLI bind
- * (`cli: boolean | CliBindOptions`), and `agent-api:*` reaches the Agent's own API settings
- * and keys. The layer's gate checks the face the request reaches; a face the role does not
- * name is refused.
+ * The roles whose sessions may reach EVERY endpoint the layer holds, the granted set aside.
+ * The other roles are bounded to exactly the api keys granted to the Agent
+ * (`<package>/<apiId>` strings, the listing's names).
  */
-export type AgentPermission =
-  | "http:invoke"
-  | "cli:run"
-  | "agent-api:settings"
-  | "agent-api:keys";
+export const ALL_ENDPOINT_ROLES: readonly AgentAuthRole[] = ["admin", "full-permissions"];
 
-/** The authority of each fixed template, in ascending order. */
-export const ROLE_PERMISSIONS: Record<AgentAuthRole, readonly AgentPermission[]> = {
-  /** A working Agent: serves the HTTP binds of contributed endpoints. */
-  general: ["http:invoke"],
-  /** Ones that keep the platform up: plus the Agent's own API settings and keys. */
-  "system-maintainer": [
-    "http:invoke",
-    "cli:run",
-    "agent-api:settings",
-    "agent-api:keys",
-  ],
-  /** The standing the built-in admin carries over the layer: both bind faces. */
-  admin: ["http:invoke", "cli:run"],
-  /** Everything this build grants, named explicitly. */
-  "full-permissions": [
-    "http:invoke",
-    "cli:run",
-    "agent-api:settings",
-    "agent-api:keys",
-  ],
-};
+/** Whether the role reaches every endpoint without its granted set naming it. */
+export function roleSpansAllEndpoints(role: AgentAuthRole): boolean {
+  return ALL_ENDPOINT_ROLES.includes(role);
+}
 
-/** Whether the role carries the permission. Unknown permissions are always false. */
-export function roleHas(role: AgentAuthRole, permission: AgentPermission): boolean {
-  return ROLE_PERMISSIONS[role].includes(permission);
+/** Whether the role carries the Agent's own API settings and keys. */
+export function roleHasAgentApi(role: AgentAuthRole): boolean {
+  return role === "system-maintainer" || role === "full-permissions";
 }

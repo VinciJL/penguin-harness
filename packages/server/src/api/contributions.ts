@@ -232,19 +232,21 @@ export function unifiedApiRoutes(
   });
 
   /**
-   * The caller's permission check, by bind face: an Agent context needs the face's permission
-   * (`http:invoke` for a contributed HTTP bind, `cli:run` for a contributed CLI bind); a
+   * The caller's per-endpoint check: an Agent context needs the endpoint's key
+   * (`<package>/<apiId>`) in its granted set — or a role whose scope spans every endpoint.
+   * One check governs both bind faces: the CLI face reaches the server over HTTP too. A
    * signed-in user passes — the layer keeps its user standing, nothing widened.
    */
-  const requireFace = (
-    c: { var: AppEnv["Variables"] },
-    permission: "http:invoke" | "cli:run",
-  ): void => {
+  const requireEndpoint = (c: { var: AppEnv["Variables"] }, endpoint: string): void => {
     const agent = c.var.agentAuth;
-    if (agent !== undefined) {
-      if (agent.permissions.includes(permission)) return;
-      throw new HttpError(403, "permission_required", `This endpoint needs '${permission}'.`);
-    }
+    if (agent === undefined) return;
+    const g = agent.grant;
+    if (g.allEndpoints || g.apiIds.includes(endpoint)) return;
+    throw new HttpError(
+      403,
+      "permission_required",
+      `This session is not granted the endpoint '${endpoint}'.`,
+    );
   };
 
   app.get("/", (c) =>
@@ -254,9 +256,9 @@ export function unifiedApiRoutes(
   );
 
   app.post("/invoke", async (c) => {
-    requireFace(c, "http:invoke");
     const body = await readJson(c);
     const endpoint = requireString(body, "endpoint", { minLen: 1, maxLen: 256 });
+    requireEndpoint(c, endpoint);
     const input = (body as { input?: unknown }).input;
     const e = api.list().find((x) => x.name === endpoint && x.handle !== undefined);
     if (e === undefined) {
@@ -266,9 +268,9 @@ export function unifiedApiRoutes(
   });
 
   app.post("/run", async (c) => {
-    requireFace(c, "cli:run");
     const body = await readJson(c);
     const endpoint = requireString(body, "endpoint", { minLen: 1, maxLen: 256 });
+    requireEndpoint(c, endpoint);
     const args = (body as { args?: unknown }).args;
     if (!Array.isArray(args) || !args.every((a) => typeof a === "string")) {
       throw badRequest("args must be an array of strings.");

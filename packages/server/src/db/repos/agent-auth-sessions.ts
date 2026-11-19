@@ -32,6 +32,8 @@ export interface AgentAuthGenerationRow {
   agentId: string;
   generation: number;
   role: AgentAuthRole;
+  /** The explicitly granted endpoint keys, `<package>/<apiId>`. */
+  apiIds: readonly string[];
 }
 
 function toSessionRow(r: Record<string, unknown>): AgentAuthSessionRow {
@@ -56,6 +58,7 @@ export class AgentAuthSessionsRepo implements AgentAuthSessions {
     projectId: string;
     agentId: string;
     role: AgentAuthRole;
+    apiIds: readonly string[];
     generation: number;
     now: Date;
     ttlMs: number;
@@ -66,6 +69,7 @@ export class AgentAuthSessionsRepo implements AgentAuthSessions {
     const current = this.generationOf(opts.projectId, opts.agentId);
     const generation = current === null ? 0 : current.generation;
     const role = current === null ? opts.role : current.role;
+    const apiIds = current === null ? opts.apiIds : current.apiIds;
     this.db
       .prepare(
         "INSERT INTO agent_auth_sessions (token_hash, project_id, agent_id, role, generation, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -80,13 +84,13 @@ export class AgentAuthSessionsRepo implements AgentAuthSessions {
         expiresAt,
       );
     // First session of the Agent seeds the generation row; later ones re-read it so every
-    // session of one Agent carries the same CURRENT generation whatever was asked for.
+    // session of one Agent carries the same CURRENT grant whatever was asked for.
     if (current === null) {
       this.db
         .prepare(
-          "INSERT INTO agent_auth_generations (project_id, agent_id, generation, role) VALUES (?, ?, ?, ?)",
+          "INSERT INTO agent_auth_generations (project_id, agent_id, generation, role, allowed_apis) VALUES (?, ?, ?, ?, ?)",
         )
-        .run(opts.projectId, opts.agentId, generation, role);
+        .run(opts.projectId, opts.agentId, generation, role, JSON.stringify(apiIds));
     }
     this.deleteExpired(createdAt);
     return { token, expiresAt, generation };
@@ -112,7 +116,18 @@ export class AgentAuthSessionsRepo implements AgentAuthSessions {
       agentId: r.agent_id as string,
       generation: r.generation as number,
       role: this.coerceRole(r.role as string),
+      apiIds: this.coerceApiIds(r.allowed_apis as string | null),
     };
+  }
+
+  /** The granted endpoint keys as the row stores them (JSON array); a bad shape reads as none. */
+  private coerceApiIds(raw: string | null): readonly string[] {
+    try {
+      const v = JSON.parse(raw ?? "[]") as unknown;
+      return Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : [];
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -120,12 +135,18 @@ export class AgentAuthSessionsRepo implements AgentAuthSessions {
    * its token but re-derives its permission set from this row at its next request — hot
    * reload without re-issue, and no dangling set from an older generation survives a request.
    */
-  bumpGeneration(projectId: string, agentId: string, role: AgentAuthRole, generation: number): void {
+  bumpGeneration(
+    projectId: string,
+    agentId: string,
+    role: AgentAuthRole,
+    apiIds: readonly string[],
+    generation: number,
+  ): void {
     this.db
       .prepare(
-        "INSERT INTO agent_auth_generations (project_id, agent_id, generation, role) VALUES (?, ?, ?, ?) ON CONFLICT(project_id, agent_id) DO UPDATE SET generation = excluded.generation, role = excluded.role",
+        "INSERT INTO agent_auth_generations (project_id, agent_id, generation, role, allowed_apis) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id, agent_id) DO UPDATE SET generation = excluded.generation, role = excluded.role, allowed_apis = excluded.allowed_apis",
       )
-      .run(projectId, agentId, generation, role);
+      .run(projectId, agentId, generation, role, JSON.stringify(apiIds));
   }
 
   touch(tokenHash: string, at: string): void {

@@ -4,7 +4,7 @@
  * registration.
  *
  * An endpoint is ONE contribution of a `@Component` (or `@Module`) class: the
- * `contributes["ApiModule.endpoints"]` entry is its data half (its name plus the
+ * `contributes["ApiLayerModule.endpoints"]` entry is its data half (its name plus the
  * `cli` / `http` bind declarations, `boolean | <options>` each) and the
  * `@Bind(entry.id)` field is its code half — the same class shape the sandbox backends
  * and the plugin CLI commands are written with. The contract types live in
@@ -300,7 +300,7 @@ export function unifiedApiRoutes(
     ],
   },
 })
-export class ApiModule {
+export class ApiLayerModule {
   @Provide() unifiedApi!: Api;
   @Use() private readonly agentAuth!: AgentAuth;
   @Bind("ApiRoutes.routes") routes!: Hono<AppEnv>;

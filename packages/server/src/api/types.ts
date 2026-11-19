@@ -8609,7 +8609,7 @@ export interface DesktopBrowserEventMessage {
 // Unified API contributions
 // ---------------------------------------------------------------------------
 
-/** Whether a face of an endpoint is bound, and at what shape (`ApiModule.endpoints`). */
+/** Whether a face of an endpoint is bound, and at what shape (`ApiLayerModule.endpoints`). */
 export type ApiFaceInfo =
   | false
   | { method: string; path: string; summary: { en: string; zh: string } }

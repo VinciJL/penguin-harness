@@ -50,7 +50,7 @@ import { PluginConfig, PluginConfigProvider } from "./plugin/config.js";
 import { PluginConfigAdmin, PluginConfigPage } from "./plugin/config-page.js";
 import { IndexSources, PluginIndexSettings, StoredIndexSources } from "./plugin/index-config.js";
 import { PluginCliCommandsProvider } from "./plugin/cli-commands.js";
-import { ApiModule } from "./api/contributions.js";
+import { ApiLayerModule } from "./api/contributions.js";
 import {
   CoreSessionLoaders,
   DefaultTitleGenerators,
@@ -548,7 +548,7 @@ export class CompanyModule {}
     NpmPluginPackages,
     InstalledPluginRoutes,
     PluginCliCommandsProvider,
-    ApiModule,
+    ApiLayerModule,
     PluginUiRoutes,
     SuggestIdRoutes,
     LanguagesModule,

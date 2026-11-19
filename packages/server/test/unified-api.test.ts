@@ -1,6 +1,6 @@
 /**
  * The unified API layer: what one registration binds out, and what the layer refuses.
- * `ApiModule` is wired by hand — the point is the resolution of the binds and
+ * `ApiLayerModule` is wired by hand — the point is the resolution of the binds and
  * the routes over them, not the tree around them.
  *
  * - An endpoint contributed with both binds shows in the listing with both shapes.
@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { ApiEndpointCode } from "@prismshadow/penguin-core/plugin";
-import { ApiModule } from "../src/api/contributions.js";
+import { ApiLayerModule } from "../src/api/contributions.js";
 import type { Api, ApiEndpoint } from "../src/api/contributions.js";
 
 /** A code half with both halves, each echoing its input. */
@@ -36,7 +36,7 @@ function contributed(
 
 /** Boots the module over the given contributions and returns its api. */
 function boot(contributions: Contributed[]): { api: Api } {
-  const m = wire(ApiModule, {});
+  const m = wire(ApiLayerModule, {});
   m.setup({ contributions: { endpoints: contributions } } as unknown as ClassCtx);
   return { api: m.unifiedApi };
 }

@@ -702,18 +702,6 @@ Errors: `403` `admin_required` when the caller is not an admin, `400` `bad_reque
 
 The CLI itself dispatches on this listing: a first word that names none of the CLI's own commands is matched against the listed keys, one package answering runs, and two or more answering is reported with one `penguin exec <package>:<id> …` line per candidate — see [penguin exec](/cli#penguin-exec).
 
-## Unified API Contributions
-
-Server modules and plugins may contribute endpoints to the unified API layer — one registration that binds out on two faces, an HTTP endpoint and a CLI command, each declared `boolean | options` on the contribution (`true` binds the face at its default shape, `false` leaves it unbound, an options object binds it at the declared shape). The layer serves one route group; authorization is the layer's own cross-cutting: listing is open to any signed-in user, invoking and running are admin-only, and nothing the layer serves is public.
-
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/api/apis` | Every endpoint contributed through the layer: `{endpoints: [{name, http, cli}]}` — `http` is `false` or `{method, path, summary}`, `cli` is `false` or `{key, summary}` |
-| POST | `/api/apis/invoke` | Admin only. Calls one endpoint's http face: `{endpoint, input?}` → `{result}` |
-| POST | `/api/apis/run` | Admin only. Runs one endpoint's cli face: `{endpoint, args}` → `{exitCode, stdout, stderr}` |
-
-Errors: `403` `admin_required` when the caller is not an admin, `400` `bad_request` for a body that is not shaped as above, and `404` `unknown_endpoint` when no endpoint of that name binds the asked face.
-
 ## Schedules
 
 The paths below omit the `/api/projects/:projectId` prefix.

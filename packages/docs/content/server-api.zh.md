@@ -702,18 +702,6 @@ interface AgentApiKeyInfo {
 
 CLI 自己就按这份列表分派：首个词不属于 CLI 自有命令时，与列表中的 key 比对，恰有一个包命中即运行，两个及以上命中则逐候选报出一行 `penguin exec <包>:<id> …`——见 [penguin exec](/cli#penguin-exec)。
 
-## 统一 API 贡献
-
-服务器模块与插件可以向统一 API 层贡献端点——一次注册绑出两个面：HTTP 端点与 CLI 命令，贡献里每个面声明为 `boolean | options`（`true` 按默认形状绑出，`false` 不绑出，选项对象按声明的形状绑出）。本层服务一个路由组；授权是本层自己的横切：列表对任何登录用户开放，invoke 与 run 仅限管理员，本层服务的任何端点都不是公开路径。
-
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/api/apis` | 经本层贡献的全部端点：`{endpoints: [{name, http, cli}]}`——`http` 为 `false` 或 `{method, path, summary}`，`cli` 为 `false` 或 `{key, summary}` |
-| POST | `/api/apis/invoke` | 仅管理员。调用一个端点的 http 面：`{endpoint, input?}` → `{result}` |
-| POST | `/api/apis/run` | 仅管理员。运行一个端点的 cli 面：`{endpoint, args}` → `{exitCode, stdout, stderr}` |
-
-错误：调用者非管理员时 `403` `admin_required`，请求体形状不符时 `400` `bad_request`，没有该名称的端点绑定被请求的面时 `404` `unknown_endpoint`。
-
 ## 定时任务
 
 下面的路径省略了 `/api/projects/:projectId` 前缀。

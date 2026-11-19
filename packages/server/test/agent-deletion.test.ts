@@ -60,6 +60,7 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
     schedulesRepo: rows,
     errorsRepo: rows,
     agentApi: rows,
+    agentAuth: { revokeAll: () => {} },
   };
   return { deps, moved, deleting };
 }

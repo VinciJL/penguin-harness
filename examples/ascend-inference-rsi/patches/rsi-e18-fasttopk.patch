@@ -1,0 +1,125 @@
+diff --git a/vllm_ascend/platform.py b/vllm_ascend/platform.py
+index 8868f0f..f0f98d5 100644
+--- a/vllm_ascend/platform.py
++++ b/vllm_ascend/platform.py
+@@ -354,6 +354,13 @@ class NPUPlatform(Platform):
+     def apply_config_platform_defaults(cls, vllm_config: VllmConfig) -> None:
+         """Apply Ascend-specific defaults."""
+ 
++        # [rsi-e2] Trim the MTP draft depth. The third draft position is only
++        # accepted ~34% of the time while it costs one more MTP-layer forward
++        # and a wider verification batch (more decode tokens per step).
++        spec_config = vllm_config.speculative_config
++        if spec_config is not None and (spec_config.num_speculative_tokens or 0) > 2:
++            spec_config.num_speculative_tokens = 2
++
+         # TODO: Remove this memory-saving capture-size override and its ceiling
+         # restoration once MC2 is no longer used.
+         reduced_cg_cap = _get_reduced_cg_cap(vllm_config)
+@@ -541,6 +548,24 @@ class NPUPlatform(Platform):
+         # 10.Set pytorch NPU allocator env (vllm_config)
+         _set_pytorch_npu_alloc_env(vllm_config)
+ 
++        # 11.[rsi-e16] Capture every uniform decode size. A decode step submits
++        # uniform_decode_query_len (= 1 + drafts) tokens per sequence, so the
++        # reachable batch sizes are 3, 6, 9, ..., 96 while the default capture
++        # list is 8-spaced above 16. A tail step with, say, 9 sequences replays
++        # the 16-token graph and verifies 7 tokens that do not exist (0.275 ms
++        # of compute each). Stride-3 sizes make every decode batch exact.
++        compilation_config = vllm_config.compilation_config
++        uniform = vllm_config.uniform_decode_query_len or 1
++        max_tokens = (vllm_config.scheduler_config.max_num_seqs or 0) * uniform
++        if uniform > 1 and compilation_config.cudagraph_capture_sizes and max_tokens > 0:
++            sizes = set(compilation_config.cudagraph_capture_sizes)
++            sizes.update(range(uniform, max_tokens + 1, uniform))
++            compilation_config.cudagraph_capture_sizes = sorted(sizes)
++            logger.info(
++                "[rsi-e16] capture sizes extended to every uniform decode size: %s",
++                compilation_config.cudagraph_capture_sizes,
++            )
++
+     @classmethod
+     def set_additional_forward_context(
+         cls,
+diff --git a/vllm_ascend/sample/sampler.py b/vllm_ascend/sample/sampler.py
+index 12ad65a..bc2549b 100644
+--- a/vllm_ascend/sample/sampler.py
++++ b/vllm_ascend/sample/sampler.py
+@@ -160,8 +160,76 @@ def _apply_top_k_top_p_torch_npu(
+     return _apply_top_k_top_p_pytorch(logits, k, p)
+ 
+ 
++# [rsi-e18] Window of candidates materialised by _apply_top_k_top_p_topk.
++_TOPK_WINDOW = 64
++
++
++def _apply_top_k_top_p_topk(
++    logits: torch.Tensor,
++    k: torch.Tensor,
++    p: torch.Tensor,
++) -> torch.Tensor:
++    """Same result as ``_apply_top_k_top_p_pytorch`` without a full sort.
++
++    The reference path sorts the whole vocabulary (248 320 rows here, ~1.0 ms)
++    and then cumsums the whole sorted array (~1.3 ms per call on Ascend 950,
++    ~36 GB/s effective) to place the top-p cutoff. Only the top few candidates
++    can survive either mask, so both cutoffs are computed on a
++    ``_TOPK_WINDOW``-wide partial sort instead:
++
++    * the top-k cutoff is the k-th largest value, i.e. inside the window;
++    * the top-p cutoff is a prefix of the descending order, and it lies inside
++      the window whenever the window mass reaches p (else the top-k mask is
++      the binding one anyway).
++
++    Exact for k <= _TOPK_WINDOW (the served workload uses k = 20), and also for
++    larger k whenever the top-_TOPK_WINDOW mass reaches p.
++    """
++    if p is None and k is None:
++        return logits
++    if k is None:
++        # Top-p alone keeps every token above a cutoff far down the tail, so it
++        # cannot be reproduced from a fixed window: keep the reference path.
++        return _apply_top_k_top_p_pytorch(logits, k, p)
++
++    window = min(_TOPK_WINDOW, logits.shape[-1])
++    probs = logits.softmax(dim=-1)
++    vals, _ = torch.topk(probs, window, dim=-1)
++    keep = torch.ones_like(vals, dtype=torch.bool)
++
++    if k is not None:
++        kk = k.to(torch.long).clamp(min=1, max=window).unsqueeze(-1)
++        positions = torch.arange(window, device=vals.device).unsqueeze(0)
++        keep &= positions < kk
++
++    if p is not None:
++        mass_before = vals.cumsum(dim=-1) - vals
++        # p >= 1 is an exact no-op for top-p, and it must stay one: comparing a
++        # cumulative fp32 mass against exactly 1.0 would drop the boundary token.
++        keep &= (mass_before < p.unsqueeze(-1)) | (p.unsqueeze(-1) >= 1.0)
++
++    keep[..., 0] = True  # at least one token survives
++    cutoff = torch.where(keep, vals, torch.finfo(vals.dtype).max).amin(
++        dim=-1, keepdim=True
++    )
++    logits.masked_fill_(probs < cutoff, float("-inf"))
++    return logits
++
++
++def _apply_top_k_top_p_dispatch(
++    logits: torch.Tensor,
++    k: torch.Tensor,
++    p: torch.Tensor,
++) -> torch.Tensor:
++    # [rsi-e18] On NPU use the partial-sort window; keep the reference
++    # implementation everywhere else (e.g. CPU tensors in tests).
++    if logits.device.type != "npu":
++        return _apply_top_k_top_p_pytorch(logits, k, p)
++    return _apply_top_k_top_p_topk(logits, k, p)
++
++
+ apply_top_k_top_p = (
+     _apply_top_k_top_p_torch_npu
+     if get_current_hardware_profile().supports(HardwareCapability.NPU_TOP_K_TOP_P)
+-    else _apply_top_k_top_p_pytorch
++    else _apply_top_k_top_p_dispatch
+ )

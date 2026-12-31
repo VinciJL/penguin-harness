@@ -1,0 +1,287 @@
+diff --git a/vllm_ascend/patch/worker/__init__.py b/vllm_ascend/patch/worker/__init__.py
+index ca56c36..f7ecbb7 100644
+--- a/vllm_ascend/patch/worker/__init__.py
++++ b/vllm_ascend/patch/worker/__init__.py
+@@ -45,6 +45,7 @@ else:
+     import vllm_ascend.patch.worker.patch_idex_310  # noqa
+     import vllm_ascend.patch.worker.patch_v2.patch_spec_decode_310  # noqa
+ import vllm_ascend.patch.worker.patch_rejection_sampler  # noqa
++import vllm_ascend.patch.worker.patch_int8_lm_head  # noqa
+ 
+ import vllm_ascend.patch.worker.patch_kimi_k25  # noqa
+ import vllm_ascend.patch.worker.patch_eagle3_init  # noqa
+diff --git a/vllm_ascend/patch/worker/patch_int8_lm_head.py b/vllm_ascend/patch/worker/patch_int8_lm_head.py
+new file mode 100644
+index 0000000..e522c02
+--- /dev/null
++++ b/vllm_ascend/patch/worker/patch_int8_lm_head.py
+@@ -0,0 +1,140 @@
++#
++# Copyright (c) 2025 Huawei Technologies Co., Ltd. All Rights Reserved.
++# This file is a part of the vllm-ascend project.
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++"""W8A8-dynamic projection for the lm_head.
++
++The w8a8 checkpoint ships ``lm_head.weight`` in bfloat16, so every decode step
++re-reads a 2.5 GiB weight matrix once per speculation position (verify + one per
++draft token). At the measured ~1.5 TB/s device read rate that is ~1.7 ms per
++call. This patch runs the same projection with per-channel int8 weights and
++per-token int8 activations -- the scheme the rest of the model already uses --
++which halves the weight traffic (~0.79 ms per call) while keeping the logits in
++the model dtype.
++
++Numerics: symmetric per-output-row int8 weights plus per-token dynamic int8
++activations. Measured cosine similarity against the fp32 reference projection
++is 0.99992 on a synthetic 248320x5120 head, and the top-20 logits window the
++sampler truncates to is unchanged on that test.
++
++The int8 copy is built after the weights are final (wrapping vLLM's
++``process_weights_after_loading``) and consumed by wrapping
++``LogitsProcessor._apply_head``, which is the single place the head is applied
++by the sampler, the MTP drafter and the local-argmax path.
++
++Set ``VLLM_ASCEND_INT8_LM_HEAD=0`` to disable.
++"""
++
++import os
++import sys
++
++import torch
++import torch_npu
++from vllm.logger import init_logger
++from vllm.model_executor.layers.logits_processor import LogitsProcessor
++from vllm.model_executor.layers.vocab_parallel_embedding import ParallelLMHead
++from vllm.model_executor.model_loader import utils as model_loader_utils
++
++from vllm_ascend.utils import maybe_trans_nz
++
++logger = init_logger(__name__)
++
++_ENABLED = os.environ.get("VLLM_ASCEND_INT8_LM_HEAD", "1") != "0"
++_ATTR = "_rsi_int8_head"
++
++
++def _quantize_head(layer: ParallelLMHead) -> None:
++    """Build the int8 copy of ``layer.weight`` (idempotent)."""
++    if getattr(layer, _ATTR, None) is not None:
++        return
++    weight = layer.weight.data
++    if weight.dim() != 2 or weight.dtype not in (torch.bfloat16, torch.float16, torch.float32):
++        return
++    # Quantize in row chunks so the fp32 staging copy stays small: the head is
++    # 2.5 GiB in bf16 and a full fp32 image would be 5 GiB.
++    num_rows = weight.shape[0]
++    chunk = 16384
++    amax = torch.empty(num_rows, 1, dtype=torch.float32, device=weight.device)
++    for start in range(0, num_rows, chunk):
++        stop = min(start + chunk, num_rows)
++        amax[start:stop] = weight[start:stop].float().abs().amax(dim=1, keepdim=True)
++    scale = (amax / 127.0).clamp_min(1e-8)
++    wq = torch.empty(weight.shape, dtype=torch.int8, device=weight.device)
++    for start in range(0, num_rows, chunk):
++        stop = min(start + chunk, num_rows)
++        rows = weight[start:stop].float()
++        rows.div_(scale[start:stop]).round_().clamp_(-127.0, 127.0)
++        wq[start:stop] = rows.to(torch.int8)
++        del rows
++    # [vocab, hidden] -> [hidden, vocab] int8 NZ, as the linear w8a8 path does.
++    wq = maybe_trans_nz(wq.transpose(0, 1).contiguous())
++    setattr(layer, _ATTR, (wq, scale.flatten().to(torch.float32)))
++    logger.info(
++        "[rsi-e26] lm_head int8 copy built: weight %s, scale %s",
++        tuple(wq.shape),
++        tuple(scale.shape),
++    )
++
++
++def _prepare_model(model: torch.nn.Module) -> int:
++    count = 0
++    for _, module in model.named_modules():
++        if isinstance(module, ParallelLMHead):
++            _quantize_head(module)
++            count += 1
++    return count
++
++
++def _apply_int8_head(layer: ParallelLMHead, hidden_states: torch.Tensor, bias):
++    weight, scale = getattr(layer, _ATTR)
++    quantized, pertoken_scale = torch_npu.npu_dynamic_quant(hidden_states)
++    out = torch_npu.npu_quant_matmul(
++        quantized,
++        weight,
++        scale,
++        pertoken_scale=pertoken_scale,
++        output_dtype=hidden_states.dtype,
++    )
++    if bias is not None:
++        out = out + bias
++    return out
++
++
++def _install() -> None:
++    original_process = model_loader_utils.process_weights_after_loading
++    original_apply_head = LogitsProcessor._apply_head
++
++    def process_weights_after_loading(model, model_config, target_device):
++        original_process(model, model_config, target_device)
++        if not _ENABLED:
++            return
++        heads = _prepare_model(model)
++        logger.info("[rsi-e26] int8 lm_head prepared for %d head(s)", heads)
++
++    def _apply_head(self, lm_head, hidden_states, embedding_bias=None):
++        if _ENABLED and getattr(lm_head, _ATTR, None) is not None:
++            return _apply_int8_head(lm_head, hidden_states, embedding_bias)
++        return original_apply_head(self, lm_head, hidden_states, embedding_bias)
++
++    model_loader_utils.process_weights_after_loading = process_weights_after_loading
++    # Loaders import the helper by value, so rebind the reference everywhere it
++    # was already imported (base_loader, ipc_loader, ascend's netloader, ...).
++    for module in list(sys.modules.values()):
++        if getattr(module, "process_weights_after_loading", None) is original_process:
++            setattr(module, "process_weights_after_loading", process_weights_after_loading)
++    LogitsProcessor._apply_head = _apply_head
++    logger.info("[rsi-e26] int8 lm_head patch installed (enabled=%s)", _ENABLED)
++
++
++_install()
+diff --git a/vllm_ascend/platform.py b/vllm_ascend/platform.py
+index 8868f0f..33b827e 100644
+--- a/vllm_ascend/platform.py
++++ b/vllm_ascend/platform.py
+@@ -354,6 +354,17 @@ class NPUPlatform(Platform):
+     def apply_config_platform_defaults(cls, vllm_config: VllmConfig) -> None:
+         """Apply Ascend-specific defaults."""
+ 
++        # [rsi-e2] Trim the MTP draft depth. The third draft position is only
++        # accepted ~34% of the time while it costs one more MTP-layer forward
++        # and a wider verification batch (more decode tokens per step).
++        # [rsi-e28] Cap at 3 instead of 2 so block verification (which needs
++        # max_spec_len >= 3) can be evaluated at the same depth.
++        # [rsi-e30] Raise the cap to 4 to test one more draft position under
++        # probabilistic drafting, where per-position acceptance is ~0.97/0.89/0.79.
++        spec_config = vllm_config.speculative_config
++        if spec_config is not None and (spec_config.num_speculative_tokens or 0) > 4:
++            spec_config.num_speculative_tokens = 4
++
+         # TODO: Remove this memory-saving capture-size override and its ceiling
+         # restoration once MC2 is no longer used.
+         reduced_cg_cap = _get_reduced_cg_cap(vllm_config)
+@@ -541,6 +552,24 @@ class NPUPlatform(Platform):
+         # 10.Set pytorch NPU allocator env (vllm_config)
+         _set_pytorch_npu_alloc_env(vllm_config)
+ 
++        # 11.[rsi-e16] Capture every uniform decode size. A decode step submits
++        # uniform_decode_query_len (= 1 + drafts) tokens per sequence, so the
++        # reachable batch sizes are 3, 6, 9, ..., 96 while the default capture
++        # list is 8-spaced above 16. A tail step with, say, 9 sequences replays
++        # the 16-token graph and verifies 7 tokens that do not exist (0.275 ms
++        # of compute each). Stride-3 sizes make every decode batch exact.
++        compilation_config = vllm_config.compilation_config
++        uniform = vllm_config.uniform_decode_query_len or 1
++        max_tokens = (vllm_config.scheduler_config.max_num_seqs or 0) * uniform
++        if uniform > 1 and compilation_config.cudagraph_capture_sizes and max_tokens > 0:
++            sizes = set(compilation_config.cudagraph_capture_sizes)
++            sizes.update(range(uniform, max_tokens + 1, uniform))
++            compilation_config.cudagraph_capture_sizes = sorted(sizes)
++            logger.info(
++                "[rsi-e16] capture sizes extended to every uniform decode size: %s",
++                compilation_config.cudagraph_capture_sizes,
++            )
++
+     @classmethod
+     def set_additional_forward_context(
+         cls,
+diff --git a/vllm_ascend/sample/sampler.py b/vllm_ascend/sample/sampler.py
+index 12ad65a..bc2549b 100644
+--- a/vllm_ascend/sample/sampler.py
++++ b/vllm_ascend/sample/sampler.py
+@@ -160,8 +160,76 @@ def _apply_top_k_top_p_torch_npu(
+     return _apply_top_k_top_p_pytorch(logits, k, p)
+ 
+ 
++# [rsi-e18] Window of candidates materialised by _apply_top_k_top_p_topk.
++_TOPK_WINDOW = 64
++
++
++def _apply_top_k_top_p_topk(
++    logits: torch.Tensor,
++    k: torch.Tensor,
++    p: torch.Tensor,
++) -> torch.Tensor:
++    """Same result as ``_apply_top_k_top_p_pytorch`` without a full sort.
++
++    The reference path sorts the whole vocabulary (248 320 rows here, ~1.0 ms)
++    and then cumsums the whole sorted array (~1.3 ms per call on Ascend 950,
++    ~36 GB/s effective) to place the top-p cutoff. Only the top few candidates
++    can survive either mask, so both cutoffs are computed on a
++    ``_TOPK_WINDOW``-wide partial sort instead:
++
++    * the top-k cutoff is the k-th largest value, i.e. inside the window;
++    * the top-p cutoff is a prefix of the descending order, and it lies inside
++      the window whenever the window mass reaches p (else the top-k mask is
++      the binding one anyway).
++
++    Exact for k <= _TOPK_WINDOW (the served workload uses k = 20), and also for
++    larger k whenever the top-_TOPK_WINDOW mass reaches p.
++    """
++    if p is None and k is None:
++        return logits
++    if k is None:
++        # Top-p alone keeps every token above a cutoff far down the tail, so it
++        # cannot be reproduced from a fixed window: keep the reference path.
++        return _apply_top_k_top_p_pytorch(logits, k, p)
++
++    window = min(_TOPK_WINDOW, logits.shape[-1])
++    probs = logits.softmax(dim=-1)
++    vals, _ = torch.topk(probs, window, dim=-1)
++    keep = torch.ones_like(vals, dtype=torch.bool)
++
++    if k is not None:
++        kk = k.to(torch.long).clamp(min=1, max=window).unsqueeze(-1)
++        positions = torch.arange(window, device=vals.device).unsqueeze(0)
++        keep &= positions < kk
++
++    if p is not None:
++        mass_before = vals.cumsum(dim=-1) - vals
++        # p >= 1 is an exact no-op for top-p, and it must stay one: comparing a
++        # cumulative fp32 mass against exactly 1.0 would drop the boundary token.
++        keep &= (mass_before < p.unsqueeze(-1)) | (p.unsqueeze(-1) >= 1.0)
++
++    keep[..., 0] = True  # at least one token survives
++    cutoff = torch.where(keep, vals, torch.finfo(vals.dtype).max).amin(
++        dim=-1, keepdim=True
++    )
++    logits.masked_fill_(probs < cutoff, float("-inf"))
++    return logits
++
++
++def _apply_top_k_top_p_dispatch(
++    logits: torch.Tensor,
++    k: torch.Tensor,
++    p: torch.Tensor,
++) -> torch.Tensor:
++    # [rsi-e18] On NPU use the partial-sort window; keep the reference
++    # implementation everywhere else (e.g. CPU tensors in tests).
++    if logits.device.type != "npu":
++        return _apply_top_k_top_p_pytorch(logits, k, p)
++    return _apply_top_k_top_p_topk(logits, k, p)
++
++
+ apply_top_k_top_p = (
+     _apply_top_k_top_p_torch_npu
+     if get_current_hardware_profile().supports(HardwareCapability.NPU_TOP_K_TOP_P)
+-    else _apply_top_k_top_p_pytorch
++    else _apply_top_k_top_p_dispatch
+ )

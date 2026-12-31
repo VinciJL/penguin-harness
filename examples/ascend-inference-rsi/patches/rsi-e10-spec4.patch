@@ -1,0 +1,21 @@
+diff --git a/vllm_ascend/platform.py b/vllm_ascend/platform.py
+index 8868f0f..87195e4 100644
+--- a/vllm_ascend/platform.py
++++ b/vllm_ascend/platform.py
+@@ -354,6 +354,16 @@ class NPUPlatform(Platform):
+     def apply_config_platform_defaults(cls, vllm_config: VllmConfig) -> None:
+         """Apply Ascend-specific defaults."""
+ 
++        # [rsi-e10] Draft depth 4. The wall clock is set by the slowest
++        # sequence (65-86 steps against a 50-73 median), and a straggler emits
++        # 1.78 tokens/step at depth 2 versus 1.91 at depth 3 while steps cost
++        # 2 ms of MTP forward + 0.275 ms per verified token. Depth 4 tests
++        # whether the straggler's extra accepted tokens finally outweigh that
++        # cost; the previous cost model says it does not.
++        spec_config = vllm_config.speculative_config
++        if spec_config is not None and (spec_config.num_speculative_tokens or 0) != 4:
++            spec_config.num_speculative_tokens = 4
++
+         # TODO: Remove this memory-saving capture-size override and its ceiling
+         # restoration once MC2 is no longer used.
+         reduced_cg_cap = _get_reduced_cg_cap(vllm_config)

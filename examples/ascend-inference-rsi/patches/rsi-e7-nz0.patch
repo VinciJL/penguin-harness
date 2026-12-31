@@ -1,0 +1,28 @@
+diff --git a/vllm_ascend/platform.py b/vllm_ascend/platform.py
+index 8868f0f..c45b240 100644
+--- a/vllm_ascend/platform.py
++++ b/vllm_ascend/platform.py
+@@ -354,6 +354,23 @@ class NPUPlatform(Platform):
+     def apply_config_platform_defaults(cls, vllm_config: VllmConfig) -> None:
+         """Apply Ascend-specific defaults."""
+ 
++        # [rsi-e2] Trim the MTP draft depth. The third draft position is only
++        # accepted ~34% of the time while it costs one more MTP-layer forward
++        # and a wider verification batch (more decode tokens per step).
++        spec_config = vllm_config.speculative_config
++        if spec_config is not None and (spec_config.num_speculative_tokens or 0) > 2:
++            spec_config.num_speculative_tokens = 2
++
++        # [rsi-e7] Store int8 weights in plain ND instead of FRACTAL_NZ. The
++        # decode step is bound by streaming the 30.8 GB of weights (about
++        # 30 ms of the 42.6 ms step, ~1.1 TB/s). If the NZ->ND copy/layout is
++        # what limits that stream for the M=48 GEMMs, ND weights must show up
++        # as a shorter decode step (median ITL below 42.6 ms).
++        additional = vllm_config.additional_config
++        if additional is None:
++            vllm_config.additional_config = additional = {}
++        additional.setdefault("weight_nz_mode", 0)
++
+         # TODO: Remove this memory-saving capture-size override and its ceiling
+         # restoration once MC2 is no longer used.
+         reduced_cg_cap = _get_reduced_cg_cap(vllm_config)

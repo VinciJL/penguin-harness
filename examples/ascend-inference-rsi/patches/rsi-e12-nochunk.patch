@@ -1,0 +1,26 @@
+diff --git a/vllm_ascend/platform.py b/vllm_ascend/platform.py
+index 8868f0f..f863b96 100644
+--- a/vllm_ascend/platform.py
++++ b/vllm_ascend/platform.py
+@@ -354,6 +354,21 @@ class NPUPlatform(Platform):
+     def apply_config_platform_defaults(cls, vllm_config: VllmConfig) -> None:
+         """Apply Ascend-specific defaults."""
+ 
++        # [rsi-e2] Trim the MTP draft depth. The third draft position is only
++        # accepted ~34% of the time while it costs one more MTP-layer forward
++        # and a wider verification batch (more decode tokens per step).
++        spec_config = vllm_config.speculative_config
++        if spec_config is not None and (spec_config.num_speculative_tokens or 0) > 2:
++            spec_config.num_speculative_tokens = 2
++
++        # [rsi-e12] Disable chunked prefill. The wave is prefilled in one
++        # ~2888-token batch per rank before any decode happens, so chunking
++        # buys nothing; a non-chunked prefill takes the plain prefill path
++        # (PrefillNoCache) instead of the chunked metadata path, which is where
++        # the 510 ms TTFT (14%% of the wave) is spent.
++        if vllm_config.scheduler_config is not None:
++            vllm_config.scheduler_config.enable_chunked_prefill = False
++
+         # TODO: Remove this memory-saving capture-size override and its ceiling
+         # restoration once MC2 is no longer used.
+         reduced_cg_cap = _get_reduced_cg_cap(vllm_config)

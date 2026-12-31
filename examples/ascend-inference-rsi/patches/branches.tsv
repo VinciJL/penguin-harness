@@ -1,0 +1,22 @@
+rsi-e10-spec4	8b9b127c4397e751048d3a406fd01712663da667	[rsi-e10] MTP draft depth 4
+rsi-e11-sync	29f8bf7d5136263aeffdcccd0454e5ec6a1964aa	[rsi-e11] disable async scheduling
+rsi-e12-nochunk	a52ca8628b6a782631c9280eed00cb08364c3d34	[rsi-e12] disable chunked prefill
+rsi-e16-exactcg	202fe25a57002d29747b5c32f3b949edfe83dd62	[rsi-e16] capture every uniform decode size
+rsi-e18-fasttopk	4bd87252b9fab723315a5ca5414defe2187db958	[rsi-e18] sample from a 64-wide top-k window instead of sorting the full vocabulary
+rsi-e2-spec2	d3ee32e9019188eae87234303d219648f5df2391	[rsi-e2] trim MTP draft depth to 2
+rsi-e21-ssmbf16	46a61a6770f2c8939ad31b4caa3afea578ea6300	[rsi-e21] keep the gated-delta-net recurrent state in bf16
+rsi-e25-gdnslices	31e091804382cd98e9333928c5c9c94cf462dd77	[rsi-e24] skip no-op token slicing in the GDN decode core
+rsi-e26-int8-lm-head	3cbf1713f934475d284821c39931b422cce3bac8	[rsi-e26] int8 lm_head: post-load quantization + LogitsProcessor._apply_head wrap
+rsi-e27-fasttopk	5a3c54f81e055212bdd1f4e8082be250fcf92316	[rsi-e27] on top of int8 lm_head: window top-k/top-p sampler (from phase-1 e18)
+rsi-e28-blockverify	a2d740f1c1de4f628e7d12aa1eb092a6bb98351a	[rsi-e28] allow MTP depth 3 for block verification (eval.sh launch adds enable_block_verify)
+rsi-e30-depth4	cc2e4ed470f0241c922bf155dc965f94593d2502	[rsi-e30] allow MTP depth 4 under probabilistic drafting + block verify
+rsi-e31-depth5	0b69be6c3041b2a7e14daac5f1ba947a4984e08b	[rsi-e31] allow MTP depth 5 under probabilistic drafting + block verify
+rsi-e34-d4	cc2e4ed470f0241c922bf155dc965f94593d2502	[rsi-e30] allow MTP depth 4 under probabilistic drafting + block verify
+rsi-e35-shapeprobe	a2d740f1c1de4f628e7d12aa1eb092a6bb98351a	[rsi-e28] allow MTP depth 3 for block verification (eval.sh launch adds enable_block_verify)
+rsi-e36-tritongdn	d541b0a6559d53795777676ad30962ccddf5e1b8	[rsi-e36] fused GDN decode: read actual_seq_lengths as [start, len_1..len_N]
+rsi-e37-gdn-fp32-replay	ab36710488ab89132dddabbe6ac1944c77096b67	[rsi-e37] fused Triton GDN window-replay decode (fp32 state, same values)
+rsi-e41-gdn-d4	3bae6b5ebf110be9d39c172153887e4b1f982fc7	[rsi-e41] allow MTP depth 4 on the fused fp32 GDN kernel
+rsi-e7-nz0	9460812bb16d8b6ceead16b225107204ddd0fbbe	[rsi-e7] store int8 weights as ND (weight_nz_mode=0)
+rsi-e8-noprefix	9fcde820e498507eb9f9c62fa9f47ff25f7cec17	[rsi-e8] disable prefix caching for the no-reuse workload
+rsi-e9-spec1	fbf7e56305c569a2b6b519f329b9c432949d237b	[rsi-e9] MTP draft depth 1
+1e3cef9 HEAD [rsi-e36] fused Triton recurrent GDN decode (fp32 state cache, flat per-token indices)

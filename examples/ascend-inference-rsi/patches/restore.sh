@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# Reverse the Ascend inference RSI patch bundle.
-# Usage: ./restore.sh /path/to/vllm-ascend
+# Revert the valid retained #88 patch in a vLLM-Ascend checkout.
 set -euo pipefail
 
-target="${1:?usage: restore.sh <vllm-ascend-tree>}"
-cd "$target"
+here="$(cd "$(dirname "$0")" && pwd)"
+repo="${1:?usage: restore.sh <vllm-ascend-repo>}"
 
-for patch in $(ls -r "$(dirname "$0")"/patches/*.patch); do
-  echo "reversing $patch"
-  git apply --reverse "$patch"
-done
-
-echo "restored $target"
+patch="$here/rsi-e28-blockverify.patch"
+git -C "$repo" apply -R --check "$patch"
+git -C "$repo" apply -R "$patch"
+echo "reverted $(basename "$patch") in $repo (back to 0c002b4)"
